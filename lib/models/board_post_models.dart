@@ -1,5 +1,11 @@
 enum BoardAttachmentType { image, file }
 
+enum BoardNoticeType {
+  none,
+  pinned, // 필독 공지 (동아리 내 최대 2개)
+  board, // 게시판 공지 (제한 없음)
+}
+
 class BoardAttachmentModel {
   final int? attachmentId;
   final String fileName;
@@ -25,6 +31,14 @@ class BoardAttachmentModel {
     } else {
       return '${(fileSizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
     }
+  }
+
+  String get fileExtension {
+    final dotIndex = fileName.lastIndexOf('.');
+    if (dotIndex == -1 || dotIndex == fileName.length - 1) {
+      return 'FILE';
+    }
+    return fileName.substring(dotIndex + 1).toUpperCase();
   }
 
   factory BoardAttachmentModel.fromJson(Map<String, dynamic> json) {
@@ -56,49 +70,82 @@ class BoardAttachmentModel {
 class BoardCommentModel {
   final int commentId;
   final int postId;
+  final int? parentCommentId;
   final String authorName;
   final bool isAnonymous;
+  final bool isPostAuthor;
   final String content;
-  final String timeAgo;
+  final DateTime createdAt;
   final int likeCount;
   final bool isLiked;
+  final bool isDeleted;
 
   const BoardCommentModel({
     required this.commentId,
     required this.postId,
+    this.parentCommentId,
     required this.authorName,
     this.isAnonymous = false,
+    this.isPostAuthor = false,
     required this.content,
-    required this.timeAgo,
+    required this.createdAt,
     this.likeCount = 0,
     this.isLiked = false,
+    this.isDeleted = false,
   });
 
-  String get displayAuthor => isAnonymous ? '익명' : authorName;
+  String get displayAuthor =>
+      isDeleted ? '삭제됨' : (isAnonymous ? '익명' : authorName);
 
-  BoardCommentModel copyWith({int? likeCount, bool? isLiked}) {
+  String get displayContent => isDeleted ? '삭제된 댓글입니다.' : content;
+
+  /// 상세 화면 및 댓글창 포맷: YYYY.MM.DD. HH:mm
+  String get formattedFullDateTime {
+    final y = createdAt.year.toString().padLeft(4, '0');
+    final m = createdAt.month.toString().padLeft(2, '0');
+    final d = createdAt.day.toString().padLeft(2, '0');
+    final hh = createdAt.hour.toString().padLeft(2, '0');
+    final mm = createdAt.minute.toString().padLeft(2, '0');
+    return '$y.$m.$d. $hh:$mm';
+  }
+
+  BoardCommentModel copyWith({
+    String? content,
+    int? likeCount,
+    bool? isLiked,
+    bool? isDeleted,
+  }) {
     return BoardCommentModel(
       commentId: commentId,
       postId: postId,
+      parentCommentId: parentCommentId,
       authorName: authorName,
       isAnonymous: isAnonymous,
-      content: content,
-      timeAgo: timeAgo,
+      isPostAuthor: isPostAuthor,
+      content: content ?? this.content,
+      createdAt: createdAt,
       likeCount: likeCount ?? this.likeCount,
       isLiked: isLiked ?? this.isLiked,
+      isDeleted: isDeleted ?? this.isDeleted,
     );
   }
 
   factory BoardCommentModel.fromJson(Map<String, dynamic> json) {
+    final rawCreatedAt = json['createdAt']?.toString();
     return BoardCommentModel(
       commentId: json['commentId'] as int? ?? 0,
       postId: json['postId'] as int? ?? 0,
+      parentCommentId: json['parentCommentId'] as int?,
       authorName: json['authorName']?.toString() ?? '익명',
       isAnonymous: json['isAnonymous'] as bool? ?? false,
+      isPostAuthor: json['isPostAuthor'] as bool? ?? false,
       content: json['content']?.toString() ?? '',
-      timeAgo: json['timeAgo']?.toString() ?? '방금 전',
+      createdAt: rawCreatedAt != null
+          ? DateTime.tryParse(rawCreatedAt) ?? DateTime.now()
+          : DateTime.now(),
       likeCount: json['likeCount'] as int? ?? 0,
       isLiked: json['isLiked'] as bool? ?? false,
+      isDeleted: json['isDeleted'] as bool? ?? false,
     );
   }
 
@@ -106,12 +153,15 @@ class BoardCommentModel {
     return {
       'commentId': commentId,
       'postId': postId,
+      if (parentCommentId != null) 'parentCommentId': parentCommentId,
       'authorName': authorName,
       'isAnonymous': isAnonymous,
+      'isPostAuthor': isPostAuthor,
       'content': content,
-      'timeAgo': timeAgo,
+      'createdAt': createdAt.toIso8601String(),
       'likeCount': likeCount,
       'isLiked': isLiked,
+      'isDeleted': isDeleted,
     };
   }
 }
@@ -123,12 +173,12 @@ class BoardPostModel {
   final String title;
   final String content;
   final String authorName;
-  final String timeAgo;
+  final bool isAnonymous;
+  final DateTime createdAt;
   final int viewCount;
   final int likeCount;
   final bool isLiked;
-  final bool isNotice;
-  final bool isPinned;
+  final BoardNoticeType noticeType;
   final List<String> tags;
   final List<BoardAttachmentModel> attachments;
   final List<BoardCommentModel> comments;
@@ -140,18 +190,43 @@ class BoardPostModel {
     required this.title,
     required this.content,
     required this.authorName,
-    required this.timeAgo,
+    this.isAnonymous = false,
+    required this.createdAt,
     this.viewCount = 0,
     this.likeCount = 0,
     this.isLiked = false,
-    this.isNotice = false,
-    this.isPinned = false,
+    this.noticeType = BoardNoticeType.none,
     this.tags = const [],
     this.attachments = const [],
     this.comments = const [],
   });
 
-  int get commentCount => comments.length;
+  String get displayAuthor => isAnonymous ? '익명' : authorName;
+
+  bool get isPinned => noticeType == BoardNoticeType.pinned;
+  bool get isBoardNotice => noticeType == BoardNoticeType.board;
+  bool get isNotice => noticeType != BoardNoticeType.none;
+
+  /// 삭제되지 않은 활성 댓글 개수
+  int get commentCount => comments.where((c) => !c.isDeleted).length;
+
+  /// 상세 화면 및 내 활동 화면 포맷: YYYY.MM.DD. HH:mm
+  String get formattedFullDateTime {
+    final y = createdAt.year.toString().padLeft(4, '0');
+    final m = createdAt.month.toString().padLeft(2, '0');
+    final d = createdAt.day.toString().padLeft(2, '0');
+    final hh = createdAt.hour.toString().padLeft(2, '0');
+    final mm = createdAt.minute.toString().padLeft(2, '0');
+    return '$y.$m.$d. $hh:$mm';
+  }
+
+  /// 게시판 목록 화면 포맷: YY.MM.DD.
+  String get formattedShortDate {
+    final yy = (createdAt.year % 100).toString().padLeft(2, '0');
+    final m = createdAt.month.toString().padLeft(2, '0');
+    final d = createdAt.day.toString().padLeft(2, '0');
+    return '$yy.$m.$d.';
+  }
 
   List<BoardAttachmentModel> get imageAttachments => attachments
       .where((item) => item.type == BoardAttachmentType.image)
@@ -165,11 +240,11 @@ class BoardPostModel {
     String? boardCategory,
     String? title,
     String? content,
+    bool? isAnonymous,
     int? viewCount,
     int? likeCount,
     bool? isLiked,
-    bool? isNotice,
-    bool? isPinned,
+    BoardNoticeType? noticeType,
     List<String>? tags,
     List<BoardAttachmentModel>? attachments,
     List<BoardCommentModel>? comments,
@@ -181,12 +256,12 @@ class BoardPostModel {
       title: title ?? this.title,
       content: content ?? this.content,
       authorName: authorName,
-      timeAgo: timeAgo,
+      isAnonymous: isAnonymous ?? this.isAnonymous,
+      createdAt: createdAt,
       viewCount: viewCount ?? this.viewCount,
       likeCount: likeCount ?? this.likeCount,
       isLiked: isLiked ?? this.isLiked,
-      isNotice: isNotice ?? this.isNotice,
-      isPinned: isPinned ?? this.isPinned,
+      noticeType: noticeType ?? this.noticeType,
       tags: tags ?? this.tags,
       attachments: attachments ?? this.attachments,
       comments: comments ?? this.comments,
@@ -197,6 +272,15 @@ class BoardPostModel {
     final rawTags = json['tags'] as List<dynamic>? ?? const [];
     final rawAttachments = json['attachments'] as List<dynamic>? ?? const [];
     final rawComments = json['comments'] as List<dynamic>? ?? const [];
+    final rawNotice = json['noticeType']?.toString() ?? 'none';
+    final rawCreatedAt = json['createdAt']?.toString();
+
+    BoardNoticeType parsedNotice = BoardNoticeType.none;
+    if (rawNotice == 'pinned') {
+      parsedNotice = BoardNoticeType.pinned;
+    } else if (rawNotice == 'board' || rawNotice == 'global') {
+      parsedNotice = BoardNoticeType.board;
+    }
 
     return BoardPostModel(
       postId: json['postId'] as int? ?? 0,
@@ -205,12 +289,14 @@ class BoardPostModel {
       title: json['title']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
       authorName: json['authorName']?.toString() ?? '익명',
-      timeAgo: json['timeAgo']?.toString() ?? '방금 전',
+      isAnonymous: json['isAnonymous'] as bool? ?? false,
+      createdAt: rawCreatedAt != null
+          ? DateTime.tryParse(rawCreatedAt) ?? DateTime.now()
+          : DateTime.now(),
       viewCount: json['viewCount'] as int? ?? 0,
       likeCount: json['likeCount'] as int? ?? 0,
       isLiked: json['isLiked'] as bool? ?? false,
-      isNotice: json['isNotice'] as bool? ?? false,
-      isPinned: json['isPinned'] as bool? ?? false,
+      noticeType: parsedNotice,
       tags: rawTags.map((e) => e.toString()).toList(),
       attachments: rawAttachments
           .map((e) => BoardAttachmentModel.fromJson(e as Map<String, dynamic>))
@@ -229,18 +315,22 @@ class BoardPostModel {
       'title': title,
       'content': content,
       'authorName': authorName,
-      'timeAgo': timeAgo,
+      'isAnonymous': isAnonymous,
+      'createdAt': createdAt.toIso8601String(),
       'viewCount': viewCount,
       'likeCount': likeCount,
       'isLiked': isLiked,
-      'isNotice': isNotice,
+      'noticeType': noticeType.name,
       'isPinned': isPinned,
+      'isNotice': isNotice,
       'tags': tags,
       'attachments': attachments.map((e) => e.toJson()).toList(),
       'comments': comments.map((e) => e.toJson()).toList(),
     };
   }
 }
+
+typedef PostList = List<BoardPostModel>;
 
 class BoardPostDraftModel {
   final int draftId;
@@ -250,8 +340,9 @@ class BoardPostDraftModel {
   final String content;
   final List<String> tags;
   final List<BoardAttachmentModel> attachments;
-  final bool isPinned;
-  final String savedAt;
+  final BoardNoticeType noticeType;
+  final bool isAnonymous;
+  final DateTime savedAt;
 
   const BoardPostDraftModel({
     required this.draftId,
@@ -261,7 +352,8 @@ class BoardPostDraftModel {
     required this.content,
     this.tags = const [],
     this.attachments = const [],
-    this.isPinned = false,
+    this.noticeType = BoardNoticeType.none,
+    this.isAnonymous = false,
     required this.savedAt,
   });
 
@@ -274,13 +366,14 @@ class BoardPostDraftModel {
       'content': content,
       'tags': tags,
       'attachments': attachments.map((e) => e.toJson()).toList(),
-      'isPinned': isPinned,
-      'savedAt': savedAt,
+      'noticeType': noticeType.name,
+      'isAnonymous': isAnonymous,
+      'savedAt': savedAt.toIso8601String(),
     };
   }
 }
 
-/// 백엔드 POST /api/clubs/{clubId}/posts 요청용 DTO
+/// 백엔드 POST/PUT /api/clubs/{clubId}/posts 요청용 DTO
 class CreatePostRequestDto {
   final int clubId;
   final String boardCategory;
@@ -288,7 +381,8 @@ class CreatePostRequestDto {
   final String content;
   final List<String> tags;
   final List<BoardAttachmentModel> attachments;
-  final bool isPinned;
+  final BoardNoticeType noticeType;
+  final bool isAnonymous;
 
   const CreatePostRequestDto({
     required this.clubId,
@@ -297,10 +391,9 @@ class CreatePostRequestDto {
     required this.content,
     this.tags = const [],
     this.attachments = const [],
-    this.isPinned = false,
+    this.noticeType = BoardNoticeType.none,
+    this.isAnonymous = false,
   });
-
-  bool get isNotice => boardCategory == '공지사항' || isPinned;
 
   Map<String, dynamic> toJson() {
     return {
@@ -310,8 +403,31 @@ class CreatePostRequestDto {
       'content': content,
       'tags': tags,
       'attachments': attachments.map((e) => e.toJson()).toList(),
-      'isPinned': isPinned,
-      'isNotice': isNotice,
+      'noticeType': noticeType.name,
+      'isPinned': noticeType == BoardNoticeType.pinned,
+      'isNotice': noticeType != BoardNoticeType.none,
+      'isAnonymous': isAnonymous,
     };
   }
+}
+
+class UserCommentActivityItem {
+  final BoardPostModel post;
+  final BoardCommentModel comment;
+
+  const UserCommentActivityItem({required this.post, required this.comment});
+}
+
+class UserBoardActivityData {
+  final List<BoardPostModel> writtenPosts;
+  final List<UserCommentActivityItem> writtenComments;
+  final List<BoardPostModel> commentedPosts;
+  final List<BoardPostModel> likedPosts;
+
+  const UserBoardActivityData({
+    required this.writtenPosts,
+    required this.writtenComments,
+    required this.commentedPosts,
+    required this.likedPosts,
+  });
 }

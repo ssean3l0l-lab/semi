@@ -1,88 +1,64 @@
 import '../models/board_post_models.dart';
 
-typedef PostList = List<BoardPostModel>;
-typedef DraftList = List<BoardPostDraftModel>;
-
 class BoardRepository {
   BoardRepository._();
+
   static final BoardRepository instance = BoardRepository._();
 
-  int _nextPostId = 1005;
-  int _nextCommentId = 5010;
-  int _nextDraftId = 2;
+  /// 필독 공지 최대 개수 제한 (게시판 공지는 무제한)
+  static const int maxPinnedNotices = 2;
 
-  final Map<int, PostList> _postsByClub = {
-    1: [
-      const BoardPostModel(
-        postId: 1001,
-        clubId: 1,
+  /// 동아리 게시판 카테고리 표준 목록 (DB club_board_categories 테이블과 매핑)
+  static const List<String> defaultBoardCategories = [
+    '자유게시판',
+    '정보 공유 게시판',
+    '질문게시판',
+    '홍보게시판',
+  ];
+
+  final Map<int, List<BoardPostModel>> _postsByClub = {};
+  final Map<int, List<BoardPostDraftModel>> _draftsByClub = {};
+  final Map<String, Set<String>> _favoriteBoardsByUser = {};
+
+  int _nextPostId = 1000;
+  int _nextCommentId = 5000;
+  int _nextDraftId = 9000;
+
+  /// 게시판명 정규화 (띄어쓰기/접미사 차이로 인한 누락 방지)
+  static String normalizeBoardName(String name) {
+    final trimmed = name.trim();
+    if (trimmed == '정보공유' || trimmed == '정보공유게시판') {
+      return '정보 공유 게시판';
+    }
+    return trimmed;
+  }
+
+  void _ensureClubSeeded(int clubId, {String? clubName}) {
+    if (_postsByClub.containsKey(clubId)) return;
+    final displayClub = (clubName != null && clubName.trim().isNotEmpty)
+        ? clubName.trim()
+        : '동아리';
+
+    _postsByClub[clubId] = [
+      BoardPostModel(
+        postId: 101,
+        clubId: clubId,
         boardCategory: '자유게시판',
-        title: '백엔드 파트',
-        content: '이번에 백엔드 파트 지원하려는데 코딩테스트 보나요??',
-        authorName: '익명',
-        timeAgo: '2시간 전',
-        viewCount: 64,
-        likeCount: 18,
+        title: '[$displayClub] 2026학년도 2학기 정기 활동 및 회비 납부 안내',
+        content:
+            '안녕하세요! $displayClub 임원진입니다.\n이번 학기 정기 모임 일정과 회비 납부 계좌를 안내해 드립니다. 부원 여러분께서는 기한 내 확인 부탁드립니다.',
+        authorName: '회장 김신구',
+        createdAt: DateTime(2026, 11, 20, 14, 30),
+        viewCount: 84,
+        likeCount: 22,
         isLiked: false,
-        isNotice: false,
-        isPinned: false,
-        tags: ['백엔드', '지원문의'],
-        comments: [
-          BoardCommentModel(
-            commentId: 5001,
-            postId: 1001,
-            authorName: '운영진 박시현',
-            content: '별도 코딩테스트 없이 지원서와 간단한 면접으로 진행됩니다!',
-            timeAgo: '1시간 전',
-            likeCount: 4,
-          ),
-        ],
-      ),
-      const BoardPostModel(
-        postId: 1002,
-        clubId: 1,
-        boardCategory: '자유게시판',
-        title: '헬로월드 분위기',
-        content: '이번 신입생인데 헬로월드 동아리 분위기 어떤가요',
-        authorName: '익명',
-        timeAgo: '15시간 전',
-        viewCount: 91,
-        likeCount: 12,
-        isLiked: false,
-        isNotice: false,
-        isPinned: false,
-        tags: ['신입생', '분위기'],
-        comments: [
-          BoardCommentModel(
-            commentId: 5002,
-            postId: 1002,
-            authorName: '익명',
-            isAnonymous: true,
-            content: '스터디랑 프로젝트 분위기 모두 편하고 선배들이 잘 알려줘요!',
-            timeAgo: '12시간 전',
-            likeCount: 3,
-          ),
-        ],
-      ),
-      const BoardPostModel(
-        postId: 1003,
-        clubId: 1,
-        boardCategory: '자유게시판',
-        title: '작년 공모전 대회 수상 실적 공유합니다!',
-        content: '안녕하세요, HelloWorld입니다! 지난 학기 교내 캡스톤 경진대회에서 저희 팀이 최우수상을 수상했습니다. 기획부터 개발, 발표까지 함께 달린 팀원들의 경험을 정리해 공유합니다. 다음 공모전을 준비하는 분들께 도움이 되길 바랍니다.',
-        authorName: '정보부장 이도현',
-        timeAgo: '1일 전',
-        viewCount: 142,
-        likeCount: 30,
-        isLiked: false,
-        isNotice: true,
-        isPinned: true,
-        tags: ['공모전', '캡스톤', '수상후기'],
-        attachments: [
+        noticeType: BoardNoticeType.pinned,
+        tags: const ['필독', '정기모임', '공지'],
+        attachments: const [
           BoardAttachmentModel(
-            attachmentId: 3001,
-            fileName: '2026_공모전_회고.pdf',
-            fileUrl: 'https://shingu.club/files/2026_공모전_회고.pdf',
+            attachmentId: 1,
+            fileName: '2026_활동보고서.pdf',
+            fileUrl: 'https://shingu.club/files/2026_활동보고서.pdf',
             fileSizeBytes: 2516582,
             mimeType: 'application/pdf',
             type: BoardAttachmentType.file,
@@ -90,110 +66,155 @@ class BoardRepository {
         ],
         comments: [
           BoardCommentModel(
-            commentId: 5003,
-            postId: 1003,
-            authorName: '김신구',
-            content: '자료 공유 감사합니다! 발표 준비 파트가 특히 도움이 됐어요.',
-            timeAgo: '20시간 전',
-            likeCount: 2,
-          ),
-          BoardCommentModel(
-            commentId: 5004,
-            postId: 1003,
-            authorName: '익명',
-            isAnonymous: true,
-            content: '다음 공모전 모집 일정도 올라오나요?',
-            timeAgo: '18시간 전',
-            likeCount: 1,
-          ),
-          BoardCommentModel(
-            commentId: 5005,
-            postId: 1003,
-            authorName: '정보부장 이도현',
-            content: '다음 주 중으로 공지사항 게시판에 팀 빌딩 일정 업로드 예정입니다!',
-            timeAgo: '15시간 전',
+            commentId: 201,
+            postId: 101,
+            authorName: '유현우',
+            isPostAuthor: false,
+            content: '확인했습니다! 이번 주 정기 모임에도 꼭 참석하겠습니다.',
+            createdAt: DateTime(2026, 11, 20, 15, 10),
             likeCount: 3,
+            isLiked: false,
           ),
         ],
       ),
-      const BoardPostModel(
-        postId: 1004,
-        clubId: 1,
-        boardCategory: '자유게시판',
-        title: '오늘 동방 열려있나요??',
-        content: 'ㅈㄱㄴ',
-        authorName: '익명',
-        timeAgo: '1일 전',
-        viewCount: 38,
-        likeCount: 1,
+      BoardPostModel(
+        postId: 102,
+        clubId: clubId,
+        boardCategory: '정보 공유 게시판',
+        title: '스터디 자료 및 프로젝트 세팅 가이드 공유합니다',
+        content: '이번 주 진행한 스터디 정리본과 개발 환경 세팅 자료 공유합니다. 궁금한 점은 댓글로 남겨주세요!',
+        authorName: '유현우',
+        createdAt: DateTime(2026, 11, 22, 18, 15),
+        viewCount: 41,
+        likeCount: 16,
         isLiked: false,
-        isNotice: false,
-        isPinned: false,
-        comments: [
-          BoardCommentModel(
-            commentId: 5006,
-            postId: 1004,
-            authorName: '익명',
-            isAnonymous: true,
-            content: '네 오후 6시까지 열려있습니다!',
-            timeAgo: '1일 전',
+        noticeType: BoardNoticeType.board,
+        tags: const ['스터디', '자료공유'],
+        attachments: const [
+          BoardAttachmentModel(
+            attachmentId: 2,
+            fileName: 'news1.png',
+            fileUrl: 'assets/images/news1.png',
+            fileSizeBytes: 1843200,
+            mimeType: 'image/png',
+            type: BoardAttachmentType.image,
           ),
         ],
+        comments: const [],
       ),
-    ],
-  };
-
-  final Map<int, DraftList> _draftsByClub = {
-    1: [
-      const BoardPostDraftModel(
-        draftId: 1,
-        clubId: 1,
-        boardCategory: '자유게시판',
-        title: '이번 주 금요일 스터디 회고 정리',
-        content: 'Flutter 상태 관리 및 REST API 연동 실습 내용을 정리 중입니다.',
-        tags: ['스터디', 'Flutter'],
-        savedAt: '2026.11.17 14:10',
+      BoardPostModel(
+        postId: 103,
+        clubId: clubId,
+        boardCategory: '질문게시판',
+        title: '다음 주 교내 행사 부스 운영 시간 아시는 분 계신가요?',
+        content: '오전 수업이 있어서 12시쯤 합류할 것 같은데 몇 시부터 준비 시작하는지 궁금합니다!',
+        authorName: '이수민',
+        isAnonymous: true,
+        createdAt: DateTime(2026, 11, 23, 16, 20),
+        viewCount: 19,
+        likeCount: 4,
+        isLiked: false,
+        noticeType: BoardNoticeType.none,
+        tags: const ['질문'],
+        comments: const [],
       ),
-    ],
-  };
-
-  PostList _ensureClubPosts(int clubId, String clubName) {
-    return _postsByClub.putIfAbsent(clubId, () {
-      return [
-        BoardPostModel(
-          postId: _nextPostId++,
-          clubId: clubId,
-          boardCategory: '공지사항',
-          title: '$clubName 2학기 정기 활동 안내',
-          content: '안녕하세요, $clubName 운영진입니다. 이번 학기 정기 모임 및 주요 일정 안내드립니다.',
-          authorName: '회장 김신구',
-          timeAgo: '1일 전',
-          viewCount: 85,
-          likeCount: 19,
-          isNotice: true,
-          isPinned: true,
-          tags: const ['정기모임', '공지'],
-        ),
-      ];
-    });
+    ];
   }
 
-  Future<PostList> fetchPosts(
+  /// 필독 공지 최대 2개 제한 적용 (초과 시 가장 오래된 필독을 일반 게시판 공지로 전환)
+  void _enforcePinnedLimit(List<BoardPostModel> list, {int? excludePostId}) {
+    final pinnedList = list
+        .where((p) => p.isPinned && p.postId != excludePostId)
+        .toList();
+
+    if (pinnedList.length < maxPinnedNotices) return;
+
+    // 가장 오래된 필독 공지부터 해제 대상
+    pinnedList.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final overflowCount = pinnedList.length - (maxPinnedNotices - 1);
+    final toDemoteIds = pinnedList
+        .take(overflowCount)
+        .map((p) => p.postId)
+        .toSet();
+
+    for (int i = 0; i < list.length; i++) {
+      if (toDemoteIds.contains(list[i].postId)) {
+        list[i] = list[i].copyWith(noticeType: BoardNoticeType.board);
+      }
+    }
+  }
+
+  Future<List<BoardPostModel>> fetchPosts(
     int clubId, {
-    String clubName = 'HelloWorld',
+    String? clubName,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 100));
-    return List<BoardPostModel>.from(_ensureClubPosts(clubId, clubName));
+    _ensureClubSeeded(clubId, clubName: clubName);
+    final list = List<BoardPostModel>.from(_postsByClub[clubId] ?? const []);
+    list.sort((a, b) {
+      if (a.isPinned && !b.isPinned) return -1;
+      if (!a.isPinned && b.isPinned) return 1;
+      final timeCmp = b.createdAt.compareTo(a.createdAt);
+      if (timeCmp != 0) return timeCmp;
+      return b.postId.compareTo(a.postId);
+    });
+    return list;
+  }
+
+  /// 현재 등록된 필독 공지 목록 조회 (최대 2개)
+  List<BoardPostModel> getPinnedPosts(int clubId) {
+    final list = _postsByClub[clubId] ?? const [];
+    final pinned = list.where((p) => p.isPinned).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return pinned;
   }
 
   Future<BoardPostModel> fetchPostDetail(int clubId, int postId) async {
-    await Future.delayed(const Duration(milliseconds: 80));
-    final list = _postsByClub[clubId] ?? [];
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
     final index = list.indexWhere((p) => p.postId == postId);
     if (index == -1) {
-      throw StateError('게시글을 찾을 수 없습니다. (postId: $postId)');
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
     }
     final updated = list[index].copyWith(viewCount: list[index].viewCount + 1);
+    list[index] = updated;
+    return updated;
+  }
+
+  Future<BoardPostModel> togglePostLike(int clubId, int postId) async {
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
+    final index = list.indexWhere((p) => p.postId == postId);
+    if (index == -1) {
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
+    }
+    final current = list[index];
+    final nextLiked = !current.isLiked;
+    final nextCount = nextLiked
+        ? current.likeCount + 1
+        : (current.likeCount > 0 ? current.likeCount - 1 : 0);
+
+    final updated = current.copyWith(isLiked: nextLiked, likeCount: nextCount);
+    list[index] = updated;
+    return updated;
+  }
+
+  Future<BoardPostModel> updatePostNoticeType(
+    int clubId,
+    int postId,
+    BoardNoticeType noticeType,
+  ) async {
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
+
+    if (noticeType == BoardNoticeType.pinned) {
+      _enforcePinnedLimit(list, excludePostId: postId);
+    }
+
+    final index = list.indexWhere((p) => p.postId == postId);
+    if (index == -1) {
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
+    }
+    final updated = list[index].copyWith(noticeType: noticeType);
     list[index] = updated;
     return updated;
   }
@@ -202,83 +223,68 @@ class BoardRepository {
     CreatePostRequestDto dto, {
     required String authorName,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    final list = _postsByClub.putIfAbsent(dto.clubId, () => []);
+    _ensureClubSeeded(dto.clubId);
+    final list = _postsByClub[dto.clubId]!;
 
-    if (dto.isPinned) {
-      for (int i = 0; i < list.length; i++) {
-        if (list[i].isPinned) {
-          list[i] = list[i].copyWith(isPinned: false);
-        }
-      }
+    if (dto.noticeType == BoardNoticeType.pinned) {
+      _enforcePinnedLimit(list);
     }
 
-    final newPost = BoardPostModel(
-      postId: _nextPostId++,
+    final created = BoardPostModel(
+      postId: ++_nextPostId,
       clubId: dto.clubId,
-      boardCategory: dto.boardCategory,
+      boardCategory: normalizeBoardName(dto.boardCategory),
       title: dto.title,
       content: dto.content,
       authorName: authorName,
-      timeAgo: '방금 전',
-      viewCount: 1,
+      isAnonymous: dto.isAnonymous,
+      createdAt: DateTime.now(),
+      viewCount: 0,
       likeCount: 0,
       isLiked: false,
-      isNotice: dto.isNotice,
-      isPinned: dto.isPinned,
+      noticeType: dto.noticeType,
       tags: List<String>.from(dto.tags),
       attachments: List<BoardAttachmentModel>.from(dto.attachments),
       comments: const [],
     );
 
-    list.insert(0, newPost);
-    return newPost;
+    list.insert(0, created);
+    return created;
   }
 
-  Future<BoardPostModel> togglePostLike(int clubId, int postId) async {
-    final list = _postsByClub[clubId] ?? [];
+  Future<BoardPostModel> updatePost(
+    int clubId,
+    int postId,
+    CreatePostRequestDto dto,
+  ) async {
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
+
+    if (dto.noticeType == BoardNoticeType.pinned) {
+      _enforcePinnedLimit(list, excludePostId: postId);
+    }
+
     final index = list.indexWhere((p) => p.postId == postId);
     if (index == -1) {
-      throw StateError('게시글을 찾을 수 없습니다.');
-    }
-    final current = list[index];
-    final nextLiked = !current.isLiked;
-    final updated = current.copyWith(
-      isLiked: nextLiked,
-      likeCount: nextLiked ? current.likeCount + 1 : current.likeCount - 1,
-    );
-    list[index] = updated;
-    return updated;
-  }
-
-  Future<BoardPostModel> togglePostPin(int clubId, int postId) async {
-    final list = _postsByClub[clubId] ?? [];
-    final index = list.indexWhere((p) => p.postId == postId);
-    if (index == -1) {
-      throw StateError('게시글을 찾을 수 없습니다.');
-    }
-    final target = list[index];
-    final nextPinned = !target.isPinned;
-
-    if (nextPinned) {
-      for (int i = 0; i < list.length; i++) {
-        if (list[i].isPinned) {
-          list[i] = list[i].copyWith(isPinned: false);
-        }
-      }
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
     }
 
     final updated = list[index].copyWith(
-      isPinned: nextPinned,
-      isNotice: nextPinned ? true : list[index].isNotice,
+      boardCategory: normalizeBoardName(dto.boardCategory),
+      title: dto.title,
+      content: dto.content,
+      tags: List<String>.from(dto.tags),
+      attachments: List<BoardAttachmentModel>.from(dto.attachments),
+      noticeType: dto.noticeType,
+      isAnonymous: dto.isAnonymous,
     );
     list[index] = updated;
     return updated;
   }
 
   Future<void> deletePost(int clubId, int postId) async {
-    final list = _postsByClub[clubId];
-    list?.removeWhere((p) => p.postId == postId);
+    _ensureClubSeeded(clubId);
+    _postsByClub[clubId]?.removeWhere((p) => p.postId == postId);
   }
 
   Future<BoardPostModel> addComment(
@@ -287,21 +293,30 @@ class BoardRepository {
     required String authorName,
     required String content,
     bool isAnonymous = false,
+    int? parentCommentId,
   }) async {
-    final list = _postsByClub[clubId] ?? [];
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
     final index = list.indexWhere((p) => p.postId == postId);
     if (index == -1) {
-      throw StateError('게시글을 찾을 수 없습니다.');
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
     }
+
     final current = list[index];
     final newComment = BoardCommentModel(
-      commentId: _nextCommentId++,
+      commentId: ++_nextCommentId,
       postId: postId,
+      parentCommentId: parentCommentId,
       authorName: authorName,
       isAnonymous: isAnonymous,
+      isPostAuthor: current.authorName == authorName,
       content: content,
-      timeAgo: '방금 전',
+      createdAt: DateTime.now(),
+      likeCount: 0,
+      isLiked: false,
+      isDeleted: false,
     );
+
     final updated = current.copyWith(
       comments: [...current.comments, newComment],
     );
@@ -309,32 +324,92 @@ class BoardRepository {
     return updated;
   }
 
-  Future<BoardPostModel> toggleCommentLike(
+  /// 답글이 달린 댓글 삭제 시 소프트 삭제(isDeleted: true)하여 답글 유지,
+  /// 답글이 없는 댓글은 즉시 삭제
+  Future<BoardPostModel> deleteComment(
     int clubId,
     int postId,
     int commentId,
   ) async {
-    final list = _postsByClub[clubId] ?? [];
-    final postIndex = list.indexWhere((p) => p.postId == postId);
-    if (postIndex == -1) {
-      throw StateError('게시글을 찾을 수 없습니다.');
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
+    final index = list.indexWhere((p) => p.postId == postId);
+    if (index == -1) {
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
     }
-    final post = list[postIndex];
-    final updatedComments = post.comments.map((comment) {
-      if (comment.commentId != commentId) return comment;
-      final nextLiked = !comment.isLiked;
-      return comment.copyWith(
-        isLiked: nextLiked,
-        likeCount: nextLiked ? comment.likeCount + 1 : comment.likeCount - 1,
-      );
-    }).toList();
 
-    final updatedPost = post.copyWith(comments: updatedComments);
-    list[postIndex] = updatedPost;
-    return updatedPost;
+    final current = list[index];
+    final targetIndex = current.comments.indexWhere(
+      (c) => c.commentId == commentId,
+    );
+    if (targetIndex == -1) return current;
+
+    final target = current.comments[targetIndex];
+    final hasActiveReplies = current.comments.any(
+      (c) => c.parentCommentId == commentId && !c.isDeleted,
+    );
+
+    final List<BoardCommentModel> nextComments = List.from(current.comments);
+
+    if (hasActiveReplies) {
+      nextComments[targetIndex] = target.copyWith(
+        isDeleted: true,
+        content: '삭제된 댓글입니다.',
+      );
+    } else {
+      nextComments.removeAt(targetIndex);
+      // 삭제된 답글의 부모 댓글이 이미 소프트 삭제 상태이고 남은 답글이 없다면 부모도 정리
+      if (target.parentCommentId != null) {
+        final parentIndex = nextComments.indexWhere(
+          (c) => c.commentId == target.parentCommentId,
+        );
+        if (parentIndex != -1 && nextComments[parentIndex].isDeleted) {
+          final stillHasReplies = nextComments.any(
+            (c) => c.parentCommentId == target.parentCommentId && !c.isDeleted,
+          );
+          if (!stillHasReplies) {
+            nextComments.removeAt(parentIndex);
+          }
+        }
+      }
+    }
+
+    final updated = current.copyWith(comments: nextComments);
+    list[index] = updated;
+    return updated;
   }
 
-  DraftList getDrafts(int clubId) {
+  Future<BoardPostModel> toggleCommentLike(
+    int clubId,
+    int postId,
+    int commentId, {
+    String? currentUserName,
+  }) async {
+    _ensureClubSeeded(clubId);
+    final list = _postsByClub[clubId]!;
+    final index = list.indexWhere((p) => p.postId == postId);
+    if (index == -1) {
+      throw StateError('게시글을 찾을 수 없습니다: $postId');
+    }
+
+    final current = list[index];
+    final updatedComments = current.comments.map((c) {
+      if (c.commentId != commentId || c.isDeleted) return c;
+      final nextLiked = !c.isLiked;
+      final nextCount = nextLiked
+          ? c.likeCount + 1
+          : (c.likeCount > 0 ? c.likeCount - 1 : 0);
+      return c.copyWith(isLiked: nextLiked, likeCount: nextCount);
+    }).toList();
+
+    final updated = current.copyWith(comments: updatedComments);
+    list[index] = updated;
+    return updated;
+  }
+
+  // --- 임시저장 관리 ---
+
+  List<BoardPostDraftModel> getDrafts(int clubId) {
     return List<BoardPostDraftModel>.from(_draftsByClub[clubId] ?? const []);
   }
 
@@ -343,32 +418,97 @@ class BoardRepository {
     String? boardCategory,
     required String title,
     required String content,
-    required List<String> tags,
-    required List<BoardAttachmentModel> attachments,
-    required bool isPinned,
+    List<String> tags = const [],
+    List<BoardAttachmentModel> attachments = const [],
+    BoardNoticeType noticeType = BoardNoticeType.none,
+    bool isAnonymous = false,
   }) {
-    final drafts = _draftsByClub.putIfAbsent(clubId, () => []);
-    final now = DateTime.now();
-    final formattedTime =
-        '${now.year}.${now.month.toString().padLeft(2, '0')}.${now.day.toString().padLeft(2, '0')} '
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-
     final draft = BoardPostDraftModel(
-      draftId: _nextDraftId++,
+      draftId: ++_nextDraftId,
       clubId: clubId,
       boardCategory: boardCategory,
-      title: title.isEmpty ? '(제목 없음)' : title,
+      title: title,
       content: content,
       tags: List<String>.from(tags),
       attachments: List<BoardAttachmentModel>.from(attachments),
-      isPinned: isPinned,
-      savedAt: formattedTime,
+      noticeType: noticeType,
+      isAnonymous: isAnonymous,
+      savedAt: DateTime.now(),
     );
-    drafts.insert(0, draft);
+
+    final list = _draftsByClub.putIfAbsent(clubId, () => []);
+    list.insert(0, draft);
     return draft;
   }
 
   void deleteDraft(int clubId, int draftId) {
     _draftsByClub[clubId]?.removeWhere((d) => d.draftId == draftId);
+  }
+
+  // --- 즐겨찾기 게시판 및 사용자 활동 조회 ---
+
+  String _userBoardKey(int clubId, int userId) => '${clubId}_$userId';
+
+  Set<String> getFavoriteBoards(int clubId, {required int userId}) {
+    return Set<String>.from(
+      _favoriteBoardsByUser[_userBoardKey(clubId, userId)] ?? <String>{},
+    );
+  }
+
+  Future<Set<String>> toggleFavoriteBoard(
+    int clubId,
+    String boardName, {
+    required int userId,
+  }) async {
+    final key = _userBoardKey(clubId, userId);
+    final current = _favoriteBoardsByUser.putIfAbsent(key, () => <String>{});
+    if (current.contains(boardName)) {
+      current.remove(boardName);
+    } else {
+      current.add(boardName);
+    }
+    return Set<String>.from(current);
+  }
+
+  Future<UserBoardActivityData> fetchUserBoardActivity(
+    int clubId, {
+    required String userNickname,
+  }) async {
+    final allPosts = await fetchPosts(clubId);
+
+    final writtenPosts = allPosts
+        .where((post) => post.authorName == userNickname)
+        .toList();
+
+    final List<UserCommentActivityItem> writtenComments = [];
+    final List<BoardPostModel> commentedPosts = [];
+    final Set<int> commentedPostIds = {};
+
+    for (final post in allPosts) {
+      final myCommentsInPost = post.comments
+          .where((c) => !c.isDeleted && c.authorName == userNickname)
+          .toList();
+
+      if (myCommentsInPost.isNotEmpty &&
+          !commentedPostIds.contains(post.postId)) {
+        commentedPostIds.add(post.postId);
+        commentedPosts.add(post);
+      }
+
+      for (final comment in myCommentsInPost) {
+        writtenComments.add(
+          UserCommentActivityItem(post: post, comment: comment),
+        );
+      }
+    }
+
+    final likedPosts = allPosts.where((post) => post.isLiked).toList();
+
+    return UserBoardActivityData(
+      writtenPosts: writtenPosts,
+      writtenComments: writtenComments,
+      commentedPosts: commentedPosts,
+      likedPosts: likedPosts,
+    );
   }
 }

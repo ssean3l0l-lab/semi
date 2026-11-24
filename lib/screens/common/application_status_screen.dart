@@ -47,7 +47,7 @@ class _ApplicationStatusScreenState extends State {
       'appliedDate': '2026.02.30',
     },
     {
-      'clubName': '오프레임 (Off-frame)',
+      'clubName': '오프레임(Off-frame)',
       'category': '문화/예술',
       'logo': 'assets/images/logo-offframe.png',
       'result': '최종 합격',

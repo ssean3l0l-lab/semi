@@ -208,7 +208,7 @@ class ClubRepository {
     ),
     BoardSummaryModel(
       clubId: 9,
-      clubName: '오프레임 (Off-frame)',
+      clubName: '오프레임(Off-frame)',
       category: '문화/예술',
       memberCount: 34,
       logoUrl: 'assets/images/logo-offframe.png',
@@ -506,7 +506,7 @@ class ClubRepository {
     ),
     ClubModel(
       clubId: 9,
-      clubName: '오프레임 (Off-frame)',
+      clubName: '오프레임(Off-frame)',
       category: '문화/예술',
       isRecruiting: true,
       recruitDeadline: DateTime(2026, 3, 17),

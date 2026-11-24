@@ -457,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'clubId': 9,
         'isRecruiting': true,
         'tag': '문화/예술',
-        'title': '오프레임 (Off-frame)',
+        'title': '오프레임(Off-frame)',
         'desc': '찰나의 순간을 영원한 추억으로. 사진 속에서 함께 웃고 즐길 당신의 공간',
         'image': 'assets/images/offframe.png',
         'time': '격주 금요일 17:30',

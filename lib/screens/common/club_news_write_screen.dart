@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'club_news_drafts_screen.dart'; // ★ 새로 만든 임시 보관함 화면 임포트
-
 class ClubNewsWriteScreen extends StatefulWidget {
   final String clubName;
   final String clubLogo;
@@ -23,12 +21,24 @@ class ClubNewsWriteScreen extends StatefulWidget {
 class _ClubNewsWriteScreenState extends State {
   late List _images;
   final TextEditingController _contentController = TextEditingController();
+  String? _loadedDraftId;
+
+  ClubNewsWriteScreen get _screenWidget => widget as ClubNewsWriteScreen;
+
+  List get _clubDrafts {
+    return ClubNewsWriteScreen.draftPosts
+        .where((draft) => draft['clubName'] == _screenWidget.clubName)
+        .toList();
+  }
+
+  bool get _hasDraftableContent {
+    return _contentController.text.trim().isNotEmpty || _images.isNotEmpty;
+  }
 
   @override
   void initState() {
     super.initState();
-    final screenWidget = widget as ClubNewsWriteScreen;
-    _images = List.from(screenWidget.selectedImages);
+    _images = List.from(_screenWidget.selectedImages);
   }
 
   @override
@@ -37,43 +47,99 @@ class _ClubNewsWriteScreenState extends State {
     super.dispose();
   }
 
-  // 트위터 날짜 포맷(YY/MM/DD) 생성 헬퍼
   String _getFormattedDate() {
     final now = DateTime.now();
     final yy = now.year.toString().substring(2);
     final mm = now.month.toString().padLeft(2, '0');
     final dd = now.day.toString().padLeft(2, '0');
-    return '$yy/$mm/$dd';
+    final hh = now.hour.toString().padLeft(2, '0');
+    final min = now.minute.toString().padLeft(2, '0');
+    return '$yy/$mm/$dd $hh:$min';
+  }
+
+  bool _isSameImages(List a, List b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i != a.length; i++) {
+      if (a[i].toString() != b[i].toString()) return false;
+    }
+    return true;
+  }
+
+  void _saveCurrentAsDraft() {
+    final trimmedContent = _contentController.text.trim();
+
+    if (_loadedDraftId != null) {
+      ClubNewsWriteScreen.draftPosts.removeWhere(
+        (d) => d['id'] == _loadedDraftId,
+      );
+      _loadedDraftId = null;
+    }
+
+    if (_hasDraftableContent) {
+      final isDuplicate = _clubDrafts.any(
+        (d) =>
+            (d['content']?.toString().trim() ?? '') == trimmedContent &&
+            _isSameImages((d['images'] as List?) ?? const [], _images),
+      );
+
+      if (!isDuplicate) {
+        ClubNewsWriteScreen.draftPosts.insert(0, {
+          'id': 'news_draft_${DateTime.now().microsecondsSinceEpoch}',
+          'clubName': _screenWidget.clubName,
+          'date': _getFormattedDate(),
+          'images': List.from(_images),
+          'content': _contentController.text,
+        });
+      }
+    }
+
+    _navigateToNewsScreen();
+  }
+
+  void _navigateToNewsScreen() {
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    if (navigator.canPop()) {
+      navigator.pop();
+    }
   }
 
   Future _handleExitConfirm() async {
-    if (_contentController.text.trim().isEmpty && _images.isEmpty) {
-      return 'discard';
+    if (!_hasDraftableContent) {
+      Navigator.pop(context);
+      return;
     }
-
-    final screenWidget = widget as ClubNewsWriteScreen;
 
     final result = await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-          '임시저장',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.0),
-        ),
-        content: const Text('작성 중인 게시물을 임시저장하시겠습니까?'),
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16.0),
         ),
+        title: const Text(
+          '임시저장',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18.0,
+            color: Color(0xFF191919),
+          ),
+        ),
+        content: const Text(
+          '작성 중인 게시물을 임시저장하시겠습니까?',
+          style: TextStyle(fontSize: 14.5, color: Color(0xFF333333)),
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, 'discard'),
+            onPressed: () => Navigator.pop(dialogContext, 'discard'),
             child: const Text(
               '저장 안 함',
               style: TextStyle(color: Color(0xFF9E9E9E)),
             ),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, 'saved'),
+            onPressed: () => Navigator.pop(dialogContext, 'saved'),
             child: const Text(
               '임시저장',
               style: TextStyle(
@@ -86,54 +152,157 @@ class _ClubNewsWriteScreenState extends State {
       ),
     );
 
-    if (result == 'saved') {
-      // 동아리 이름을 함께 저장하여 다른 동아리와 섞이지 않도록 처리
-      ClubNewsWriteScreen.draftPosts.insert(0, {
-        'clubName': screenWidget.clubName,
-        'date': _getFormattedDate(),
-        'images': List.from(_images),
-        'content': _contentController.text,
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('게시물이 임시저장되었습니다.')));
-      }
-      return 'saved';
-    } else if (result == 'discard') {
-      return 'discard';
-    }
-    return null;
-  }
-
-  void _navigateAfterExit(String action) {
     if (!mounted) return;
-    final navigator = Navigator.of(context);
-    if (action == 'saved') {
-      navigator.pop();
-      navigator.pop();
-    } else if (action == 'discard') {
-      navigator.pop();
+    if (result == 'saved') {
+      _saveCurrentAsDraft();
+    } else if (result == 'discard') {
+      Navigator.pop(context);
     }
   }
 
-  // ★ 상단 '임시저장' 클릭 시 전용 임시 보관함 화면으로 이동
-  Future _openDraftsScreen() async {
-    final screenWidget = widget as ClubNewsWriteScreen;
-
-    final selectedDraft = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            ClubNewsDraftsScreen(clubName: screenWidget.clubName),
+  Widget _buildDraftThumbnail(List draftImages) {
+    final extraCount = draftImages.length - 1;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8.0),
+      child: SizedBox(
+        width: 48.0,
+        height: 48.0,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              draftImages.first.toString(),
+              fit: BoxFit.cover,
+              errorBuilder: (c, e, s) => Container(
+                color: const Color(0xFFE8F5E9),
+                child: const Icon(
+                  Icons.image,
+                  color: Color(0xFF8CC63F),
+                  size: 20.0,
+                ),
+              ),
+            ),
+            if (extraCount > 0)
+              Container(
+                color: Colors.black.withValues(alpha: 0.45),
+                alignment: Alignment.center,
+                child: Text(
+                  '+$extraCount장',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
+  }
 
-    if (selectedDraft != null && selectedDraft is Map) {
-      setState(() {
-        _images = List.from(selectedDraft['images'] as List);
-        _contentController.text = selectedDraft['content'].toString();
-      });
-    }
+  void _showDraftsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final currentDrafts = _clubDrafts;
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '임시저장 글 (${currentDrafts.length})',
+                      style: const TextStyle(
+                        fontSize: 16.0,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF191919),
+                      ),
+                    ),
+                    const SizedBox(height: 12.0),
+                    if (currentDrafts.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24.0),
+                        child: Center(
+                          child: Text(
+                            '임시저장된 게시글이 없습니다.',
+                            style: TextStyle(color: Color(0xFF9E9E9E)),
+                          ),
+                        ),
+                      )
+                    else
+                      ...currentDrafts.map((draft) {
+                        draft['id'] ??= 'news_draft_${identityHashCode(draft)}';
+                        final rawContent =
+                            draft['content']?.toString().trim() ?? '';
+                        final draftImages =
+                            (draft['images'] as List?) ?? const [];
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: draftImages.isNotEmpty
+                              ? _buildDraftThumbnail(draftImages)
+                              : null,
+                          title: Text(
+                            rawContent,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF191919),
+                            ),
+                          ),
+                          subtitle: Text(
+                            draft['date']?.toString() ?? '',
+                            style: const TextStyle(
+                              fontSize: 12.0,
+                              color: Color(0xFF9E9E9E),
+                            ),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              size: 20.0,
+                              color: Color(0xFF9E9E9E),
+                            ),
+                            onPressed: () {
+                              if (_loadedDraftId == draft['id']) {
+                                _loadedDraftId = null;
+                              }
+                              ClubNewsWriteScreen.draftPosts.remove(draft);
+                              setSheetState(() {});
+                              setState(() {});
+                            },
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _loadedDraftId = draft['id']?.toString();
+                              _images = List.from(draftImages);
+                              _contentController.text =
+                                  draft['content']?.toString() ?? '';
+                            });
+                            Navigator.pop(sheetContext);
+                          },
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _submitNewPost() {
@@ -143,10 +312,15 @@ class _ClubNewsWriteScreenState extends State {
       return;
     }
 
-    final screenWidget = widget as ClubNewsWriteScreen;
+    if (_loadedDraftId != null) {
+      ClubNewsWriteScreen.draftPosts.removeWhere(
+        (d) => d['id'] == _loadedDraftId,
+      );
+      _loadedDraftId = null;
+    }
 
     final newPost = {
-      'clubName': screenWidget.clubName,
+      'clubName': _screenWidget.clubName,
       'timeAgo': '방금',
       'image': _images.isNotEmpty
           ? List.from(_images)
@@ -163,84 +337,82 @@ class _ClubNewsWriteScreenState extends State {
 
     final navigator = Navigator.of(context);
     navigator.pop(newPost);
-    navigator.pop(newPost);
-  }
-
-  Future _onCloseButtonPressed() async {
-    final action = await _handleExitConfirm();
-    if (action != null) {
-      _navigateAfterExit(action.toString());
+    if (navigator.canPop()) {
+      navigator.pop(newPost);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidget = widget as ClubNewsWriteScreen;
+    final draftCount = _clubDrafts.length;
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, dynamic result) async {
         if (didPop) return;
-        final action = await _handleExitConfirm();
-        if (action != null) {
-          _navigateAfterExit(action.toString());
-        }
+        await _handleExitConfirm();
       },
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
+          scrolledUnderElevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.close, color: Color(0xFF191919)),
-            onPressed: _onCloseButtonPressed,
+            icon: const Icon(Icons.close, color: Color(0xFF191919), size: 24.0),
+            onPressed: _handleExitConfirm,
           ),
-          title: const Text(''),
-          centerTitle: false,
           actions: [
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                child: TextButton(
-                  onPressed: _openDraftsScreen,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    '임시저장',
-                    style: TextStyle(
-                      fontSize: 15.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF555555),
-                    ),
+            if (draftCount != 0)
+              TextButton(
+                onPressed: _showDraftsSheet,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF555555),
+                  padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                ),
+                child: Text(
+                  '임시 $draftCount',
+                  style: const TextStyle(
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
+            TextButton(
+              onPressed: _saveCurrentAsDraft,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF555555),
+                padding: const EdgeInsets.symmetric(horizontal: 10.0),
+              ),
+              child: const Text(
+                '임시저장',
+                style: TextStyle(fontSize: 14.0, fontWeight: FontWeight.w500),
+              ),
             ),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12.0),
-                child: Container(
-                  height: 32.0,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
-                    borderRadius: BorderRadius.circular(8.0),
-                  ),
-                  child: TextButton(
-                    onPressed: _submitNewPost,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Padding(
+              padding: const EdgeInsets.only(right: 16.0, left: 6.0),
+              child: Center(
+                child: GestureDetector(
+                  onTap: _submitNewPost,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14.0,
+                      vertical: 7.0,
                     ),
-                    child: const Text(
+                    decoration: BoxDecoration(
+                      color: _hasDraftableContent
+                          ? const Color(0xFF8CC63F)
+                          : const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(8.0),
+                    ),
+                    child: Text(
                       '등록',
                       style: TextStyle(
-                        fontSize: 15.0,
+                        fontSize: 14.0,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF8CC63F),
+                        color: _hasDraftableContent
+                            ? Colors.white
+                            : const Color(0xFF8CC63F),
                       ),
                     ),
                   ),
@@ -259,7 +431,7 @@ class _ClubNewsWriteScreenState extends State {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8.0),
                     child: Image.asset(
-                      screenWidget.clubLogo,
+                      _screenWidget.clubLogo,
                       width: 36.0,
                       height: 36.0,
                       fit: BoxFit.cover,
@@ -269,7 +441,7 @@ class _ClubNewsWriteScreenState extends State {
                   ),
                   const SizedBox(width: 10.0),
                   Text(
-                    screenWidget.clubName,
+                    _screenWidget.clubName,
                     style: const TextStyle(
                       fontSize: 15.0,
                       fontWeight: FontWeight.bold,
@@ -316,7 +488,7 @@ class _ClubNewsWriteScreenState extends State {
                     itemCount: _images.length,
                     itemBuilder: (context, index) {
                       return ReorderableDragStartListener(
-                        key: ValueKey(_images[index]),
+                        key: ValueKey('${_images[index]}_$index'),
                         index: index,
                         child: Container(
                           width: 160.0,

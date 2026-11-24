@@ -33,7 +33,7 @@ class MyClubsScreen extends StatefulWidget {
     {
       'clubId': 9,
       'isRecruiting': true,
-      'clubName': '오프레임 (Off-frame)',
+      'clubName': '오프레임(Off-frame)',
       'tag': '문화/예술',
       'meetingTime': '격주 금요일 17:30',
       'location': '디자인관 204호',

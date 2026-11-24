@@ -38,6 +38,12 @@ class _BoardScreenState extends State<BoardScreen> {
     });
   }
 
+  int _resolveClubId(String clubName) {
+    final normalized = clubName.trim().toLowerCase();
+    if (normalized == 'helloworld') return 1;
+    return normalized.hashCode.abs() + 100;
+  }
+
   Widget _buildClubLogo(String path) {
     final Widget fallback = Container(
       width: 44.0,
@@ -110,17 +116,19 @@ class _BoardScreenState extends State<BoardScreen> {
                   final board = _boardList[index];
 
                   return GestureDetector(
-                    onTap: () {
-                      Navigator.push(
+                    onTap: () async {
+                      await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (context) => ClubBoardScreen(
+                            clubId: _resolveClubId(board.clubName),
                             clubName: board.clubName,
                             clubLogo: board.logoUrl,
                             memberCount: board.memberCount,
                           ),
                         ),
                       );
+                      await _loadBoards();
                     },
                     child: Container(
                       padding: const EdgeInsets.all(20.0),

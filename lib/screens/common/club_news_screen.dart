@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../config/app_role.dart';
+import 'club_news_comment_sheet.dart';
 import 'club_news_photo_picker_screen.dart';
 
 class ClubNewsScreen extends StatefulWidget {
@@ -34,15 +35,23 @@ class ClubNewsScreen extends StatefulWidget {
       'shareUrl': 'shingu.club/feed/d-force/241015',
       'comments': [
         {
-          'user': '이수민',
-          'time': '10분 전',
-          'text': '현장 분위기 정말 좋았어요! 금요일 버스킹도 꼭 보러 갈게요 🙌',
+          'commentId': 1,
+          'userId': 2001,
+          'authorName': '이수민',
+          'isAnonymous': false,
+          'timeAgo': '10분 전',
+          'content': '현장 분위기 정말 좋았어요! 금요일 버스킹도 꼭 보러 갈게요 🙌',
+          'likeCount': 1,
           'isLiked': false,
         },
         {
-          'user': '박지훈',
-          'time': '8분 전',
-          'text': '신입 부원분들 벌써 합이 너무 좋네요. 디포스 파이팅!',
+          'commentId': 2,
+          'userId': 2002,
+          'authorName': '박지훈',
+          'isAnonymous': false,
+          'timeAgo': '8분 전',
+          'content': '신입 부원분들 벌써 합이 너무 좋네요. 디포스 파이팅!',
+          'likeCount': 0,
           'isLiked': false,
         },
       ],
@@ -62,12 +71,12 @@ class ClubNewsScreen extends StatefulWidget {
 
   static List getPostsForClub(String clubName) {
     final posts = savedNewsList
-        .where((post) => (post as Map)['clubName'] == clubName)
+        .where((post) => post['clubName'] == clubName)
         .toList();
 
     posts.sort((a, b) {
-      final bool aPinned = (a as Map)['isPinned'] == true;
-      final bool bPinned = (b as Map)['isPinned'] == true;
+      final bool aPinned = a['isPinned'] == true;
+      final bool bPinned = b['isPinned'] == true;
       if (aPinned && !bPinned) return -1;
       if (!aPinned && bPinned) return 1;
       return 0;
@@ -77,12 +86,11 @@ class ClubNewsScreen extends StatefulWidget {
   }
 
   static void ensureClubInitialized(String clubName, List? seedImages) {
-    final exists = savedNewsList.any(
-      (post) => (post as Map)['clubName'] == clubName,
-    );
+    final exists = savedNewsList.any((post) => post['clubName'] == clubName);
     if (exists) return;
 
-    final List imagesToSeed = (seedImages != null && seedImages.isNotEmpty)
+    final List<String> imagesToSeed =
+        (seedImages != null && seedImages.isNotEmpty)
         ? seedImages.map((e) => e.toString()).toList()
         : [
             'assets/images/news1.png',
@@ -106,35 +114,33 @@ class ClubNewsScreen extends StatefulWidget {
   }
 
   @override
-  State createState() => _ClubNewsScreenState();
+  State<ClubNewsScreen> createState() => _ClubNewsScreenState();
 }
 
-class _ClubNewsScreenState extends State {
-  Future _navigateAndAddNewPost() async {
-    final screenWidget = widget as ClubNewsScreen;
-
+class _ClubNewsScreenState extends State<ClubNewsScreen> {
+  Future<void> _navigateAndAddNewPost() async {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => ClubNewsPhotoPickerScreen(
-          clubName: screenWidget.clubName,
-          clubLogo: screenWidget.clubLogo,
+          clubName: widget.clubName,
+          clubLogo: widget.clubLogo,
         ),
       ),
     );
 
     if (result != null && result is Map) {
-      result['clubName'] = screenWidget.clubName;
-      result['isPinned'] = false;
+      final newPost = Map.from(result);
+      newPost['clubName'] = widget.clubName;
+      newPost['isPinned'] = false;
       setState(() {
-        ClubNewsScreen.savedNewsList.insert(0, result);
+        ClubNewsScreen.savedNewsList.insert(0, newPost);
       });
     }
   }
 
   void _showPinConfirmDialog(Map post) {
     final bool currentlyPinned = post['isPinned'] == true;
-    final screenWidget = widget as ClubNewsScreen;
 
     showDialog(
       context: context,
@@ -161,10 +167,9 @@ class _ClubNewsScreenState extends State {
               Navigator.pop(context);
               setState(() {
                 if (!currentlyPinned) {
-                  for (var item in ClubNewsScreen.savedNewsList) {
-                    final itemMap = item as Map;
-                    if (itemMap['clubName'] == screenWidget.clubName) {
-                      itemMap['isPinned'] = false;
+                  for (final item in ClubNewsScreen.savedNewsList) {
+                    if (item['clubName'] == widget.clubName) {
+                      item['isPinned'] = false;
                     }
                   }
                 }
@@ -232,304 +237,54 @@ class _ClubNewsScreenState extends State {
     );
   }
 
-  void _showCommentDeleteDialog({
-    required BuildContext sheetContext,
-    required List comments,
-    required int index,
-    required StateSetter setModalState,
-  }) {
-    showDialog(
-      context: sheetContext,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          '댓글 삭제',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17.0),
-        ),
-        content: const Text('이 댓글을 삭제하시겠습니까?'),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16.0),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('취소', style: TextStyle(color: Color(0xFF9E9E9E))),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              setModalState(() {
-                comments.removeAt(index);
-              });
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('댓글이 삭제되었습니다.'),
-                  duration: Duration(seconds: 1),
-                ),
-              );
-            },
-            child: const Text(
-              '삭제',
-              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
+  List _normalizeComments(List rawComments) {
+    return rawComments.asMap().entries.map((entry) {
+      final idx = entry.key;
+      final item = entry.value;
+      if (item is Map) {
+        final map = Map.from(item);
+        return {
+          'commentId': map['commentId'] ?? (idx + 1),
+          'parentCommentId': map['parentCommentId'],
+          'userId': map['userId'] ?? 0,
+          'authorName':
+              (map['authorName'] ?? map['user'] ?? map['author'] ?? '익명')
+                  .toString(),
+          'isAnonymous': map['isAnonymous'] == true,
+          'content': (map['content'] ?? map['text'] ?? '').toString(),
+          'timeAgo': (map['timeAgo'] ?? map['time'] ?? '방금').toString(),
+          'likeCount': map['likeCount'] is int
+              ? map['likeCount'] as int
+              : (map['isLiked'] == true ? 1 : 0),
+          'isLiked': map['isLiked'] == true,
+        };
+      }
+      return {
+        'commentId': idx + 1,
+        'userId': 0,
+        'authorName': '익명',
+        'isAnonymous': false,
+        'content': item.toString(),
+        'timeAgo': '방금',
+        'likeCount': 0,
+        'isLiked': false,
+      };
+    }).toList();
   }
 
   void _showCommentsBottomSheet(BuildContext context, Map post) {
-    final screenWidget = widget as ClubNewsScreen;
-    final bool isPresident = screenWidget.effectiveIsPresident;
-    final TextEditingController commentController = TextEditingController();
-    final List comments = post['comments'] as List;
+    final normalized = _normalizeComments(
+      (post['comments'] as List?) ?? const [],
+    );
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (BuildContext modalContext, StateSetter setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(modalContext).viewInsets.bottom,
-              ),
-              child: Container(
-                height: MediaQuery.of(modalContext).size.height * 0.65,
-                padding: const EdgeInsets.fromLTRB(20.0, 12.0, 20.0, 16.0),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 36.0,
-                      height: 4.0,
-                      margin: const EdgeInsets.only(bottom: 16.0),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE0E0E0),
-                        borderRadius: BorderRadius.circular(2.0),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '댓글 ${comments.length}',
-                          style: const TextStyle(
-                            fontSize: 18.0,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF191919),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.close,
-                            size: 22,
-                            color: Color(0xFF191919),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: () => Navigator.pop(modalContext),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16.0),
-                    Expanded(
-                      child: comments.isEmpty
-                          ? const Center(
-                              child: Text(
-                                '첫 번째 댓글을 남겨보세요!',
-                                style: TextStyle(
-                                  color: Color(0xFF9E9E9E),
-                                  fontSize: 14.0,
-                                ),
-                              ),
-                            )
-                          : ListView.separated(
-                              itemCount: comments.length,
-                              separatorBuilder: (context, index) =>
-                                  const SizedBox(height: 16.0),
-                              itemBuilder: (context, index) {
-                                final comment = comments[index] as Map;
-                                final bool isCommentLiked =
-                                    comment['isLiked'] == true;
-                                final bool isMyComment =
-                                    comment['user'].toString() == '김신구';
-                                final bool canDeleteComment =
-                                    isMyComment || isPresident;
-
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 36.0,
-                                      height: 36.0,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFF1F8E9),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.person_outline,
-                                        color: Color(0xFF8CC63F),
-                                        size: 20.0,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12.0),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Text(
-                                                comment['user'].toString(),
-                                                style: const TextStyle(
-                                                  fontSize: 13.0,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Color(0xFF191919),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6.0),
-                                              Text(
-                                                comment['time'].toString(),
-                                                style: const TextStyle(
-                                                  fontSize: 11.0,
-                                                  color: Color(0xFF9E9E9E),
-                                                ),
-                                              ),
-                                              if (canDeleteComment) ...[
-                                                const SizedBox(width: 8.0),
-                                                GestureDetector(
-                                                  onTap: () =>
-                                                      _showCommentDeleteDialog(
-                                                        sheetContext:
-                                                            modalContext,
-                                                        comments: comments,
-                                                        index: index,
-                                                        setModalState:
-                                                            setModalState,
-                                                      ),
-                                                  child: const Text(
-                                                    '삭제',
-                                                    style: TextStyle(
-                                                      fontSize: 11.0,
-                                                      color: Color(0xFF9E9E9E),
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4.0),
-                                          Text(
-                                            comment['text'].toString(),
-                                            style: const TextStyle(
-                                              fontSize: 13.0,
-                                              color: Color(0xFF333333),
-                                              height: 1.4,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    GestureDetector(
-                                      onTap: () {
-                                        setModalState(() {
-                                          comment['isLiked'] = !isCommentLiked;
-                                        });
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 8.0,
-                                          top: 4.0,
-                                        ),
-                                        child: Icon(
-                                          isCommentLiked
-                                              ? Icons.favorite
-                                              : Icons.favorite_border,
-                                          size: 16.0,
-                                          color: isCommentLiked
-                                              ? Colors.red
-                                              : const Color(0xFFBDBDBD),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                    ),
-                    const SizedBox(height: 12.0),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 6.0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7F7F7),
-                        borderRadius: BorderRadius.circular(24.0),
-                        border: Border.all(color: const Color(0xFFEEEEEE)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: commentController,
-                              decoration: const InputDecoration(
-                                hintText: '댓글을 입력해 주세요.',
-                                hintStyle: TextStyle(
-                                  fontSize: 13.0,
-                                  color: Color(0xFF9E9E9E),
-                                ),
-                                border: InputBorder.none,
-                                isDense: true,
-                              ),
-                              style: const TextStyle(fontSize: 13.0),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              if (commentController.text.trim().isNotEmpty) {
-                                setModalState(() {
-                                  comments.add({
-                                    'user': '김신구',
-                                    'time': '방금',
-                                    'text': commentController.text.trim(),
-                                    'isLiked': false,
-                                  });
-                                });
-                                setState(() {});
-                                commentController.clear();
-                              }
-                            },
-                            child: Container(
-                              width: 32.0,
-                              height: 32.0,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF8CC63F),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.arrow_upward,
-                                color: Colors.white,
-                                size: 18.0,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
+    ClubNewsCommentSheet.show(
+      context,
+      postAuthorName: post['authorName']?.toString() ?? widget.clubName,
+      rawComments: normalized,
+      onCommentsChanged: (updatedComments) {
+        setState(() {
+          post['comments'] = updatedComments;
+        });
       },
     );
   }
@@ -687,9 +442,8 @@ class _ClubNewsScreenState extends State {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidget = widget as ClubNewsScreen;
-    final bool canManage = screenWidget.effectiveIsPresident;
-    final clubPosts = ClubNewsScreen.getPostsForClub(screenWidget.clubName);
+    final bool canManage = widget.effectiveIsPresident;
+    final clubPosts = ClubNewsScreen.getPostsForClub(widget.clubName);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -726,11 +480,11 @@ class _ClubNewsScreenState extends State {
                 color: Color(0xFFF5F5F5),
               ),
               itemBuilder: (context, index) {
-                final post = clubPosts[index] as Map;
+                final post = clubPosts[index];
                 return _PostItem(
                   post: post,
-                  clubName: screenWidget.clubName,
-                  clubLogo: screenWidget.clubLogo,
+                  clubName: widget.clubName,
+                  clubLogo: widget.clubLogo,
                   isPresident: canManage,
                   onShowComments: () => _showCommentsBottomSheet(context, post),
                   onShowShare: () => _showShareBottomSheet(
@@ -777,24 +531,23 @@ class _PostItem extends StatefulWidget {
   });
 
   @override
-  State createState() => _PostItemState();
+  State<_PostItem> createState() => _PostItemState();
 }
 
-class _PostItemState extends State {
+class _PostItemState extends State<_PostItem> {
   int _currentPage = 0;
 
   @override
   Widget build(BuildContext context) {
-    final itemWidget = widget as _PostItem;
-    final post = itemWidget.post;
+    final post = widget.post;
     final bool isPinned = post['isPinned'] == true;
     final bool isLiked = post['isLiked'] == true;
     final int likeCount = post['likes'] as int;
     final int commentCount = (post['comments'] as List).length;
     final dynamic imageInfo = post['image'];
 
-    final List images = imageInfo is List
-        ? List.from(imageInfo)
+    final List<String> images = imageInfo is List
+        ? imageInfo.map((e) => e.toString()).toList()
         : [imageInfo.toString()];
     final bool isMultiImage = images.length > 1;
 
@@ -826,7 +579,7 @@ class _PostItemState extends State {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8.0),
                 child: Image.asset(
-                  itemWidget.clubLogo,
+                  widget.clubLogo,
                   width: 40.0,
                   height: 40.0,
                   fit: BoxFit.cover,
@@ -848,7 +601,7 @@ class _PostItemState extends State {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      itemWidget.clubName,
+                      widget.clubName,
                       style: const TextStyle(
                         fontSize: 15.0,
                         fontWeight: FontWeight.bold,
@@ -866,8 +619,8 @@ class _PostItemState extends State {
                   ],
                 ),
               ),
-              if (itemWidget.isPresident)
-                PopupMenuButton(
+              if (widget.isPresident)
+                PopupMenuButton<String>(
                   icon: const Icon(
                     Icons.menu,
                     color: Color(0xFF555555),
@@ -880,13 +633,13 @@ class _PostItemState extends State {
                   ),
                   onSelected: (value) {
                     if (value == 'pin') {
-                      itemWidget.onPinToggle();
+                      widget.onPinToggle();
                     } else if (value == 'delete') {
-                      itemWidget.onDelete();
+                      widget.onDelete();
                     }
                   },
                   itemBuilder: (context) => [
-                    PopupMenuItem(
+                    PopupMenuItem<String>(
                       value: 'pin',
                       child: Row(
                         children: [
@@ -906,7 +659,7 @@ class _PostItemState extends State {
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
+                    const PopupMenuItem<String>(
                       value: 'delete',
                       child: Row(
                         children: [
@@ -939,7 +692,7 @@ class _PostItemState extends State {
             },
             itemBuilder: (context, index) {
               return Image.asset(
-                images[index].toString(),
+                images[index],
                 width: double.infinity,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(
@@ -998,6 +751,7 @@ class _PostItemState extends State {
           padding: const EdgeInsets.fromLTRB(20.0, 0.0, 20.0, 20.0),
           child: Row(
             children: [
+              // 본인 작성 게시물 포함 좋아요 허용
               GestureDetector(
                 onTap: () {
                   setState(() {
@@ -1026,7 +780,7 @@ class _PostItemState extends State {
               ),
               const SizedBox(width: 18.0),
               GestureDetector(
-                onTap: itemWidget.onShowComments,
+                onTap: widget.onShowComments,
                 child: Row(
                   children: [
                     const Icon(
@@ -1048,7 +802,7 @@ class _PostItemState extends State {
               ),
               const SizedBox(width: 18.0),
               GestureDetector(
-                onTap: itemWidget.onShowShare,
+                onTap: widget.onShowShare,
                 child: const Icon(
                   Icons.share_outlined,
                   size: 21.0,

@@ -20,11 +20,13 @@ class _BoardScreenState extends State<BoardScreen> {
     super.initState();
     _loadBoards();
     MyClubsScreen.clubsNotifier.addListener(_loadBoards);
+    ClubRepository.instance.addListener(_loadBoards);
   }
 
   @override
   void dispose() {
     MyClubsScreen.clubsNotifier.removeListener(_loadBoards);
+    ClubRepository.instance.removeListener(_loadBoards);
     super.dispose();
   }
 
@@ -36,12 +38,6 @@ class _BoardScreenState extends State<BoardScreen> {
       _boardList = data;
       _isLoading = false;
     });
-  }
-
-  int _resolveClubId(String clubName) {
-    final normalized = clubName.trim().toLowerCase();
-    if (normalized == 'helloworld') return 1;
-    return normalized.hashCode.abs() + 100;
   }
 
   Widget _buildClubLogo(String path) {
@@ -68,7 +64,7 @@ class _BoardScreenState extends State<BoardScreen> {
       width: 44.0,
       height: 44.0,
       fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => fallback,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 
@@ -114,6 +110,11 @@ class _BoardScreenState extends State<BoardScreen> {
                     const SizedBox(height: 16.0),
                 itemBuilder: (context, index) {
                   final board = _boardList[index];
+                  final latestClubName =
+                      ClubRepository.instance
+                          .getCachedClub(board.clubId)
+                          ?.clubName ??
+                      board.clubName;
 
                   return GestureDetector(
                     onTap: () async {
@@ -121,8 +122,8 @@ class _BoardScreenState extends State<BoardScreen> {
                         context,
                         MaterialPageRoute(
                           builder: (context) => ClubBoardScreen(
-                            clubId: _resolveClubId(board.clubName),
-                            clubName: board.clubName,
+                            clubId: board.clubId,
+                            clubName: latestClubName,
                             clubLogo: board.logoUrl,
                             memberCount: board.memberCount,
                           ),
@@ -159,7 +160,7 @@ class _BoardScreenState extends State<BoardScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      board.clubName,
+                                      latestClubName,
                                       style: const TextStyle(
                                         fontSize: 16.0,
                                         fontWeight: FontWeight.bold,

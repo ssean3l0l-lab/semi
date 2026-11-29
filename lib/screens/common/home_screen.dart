@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../models/club_models.dart';
+import '../../services/club_repository.dart';
 import '../../widgets/app_logo.dart';
 import 'banner_detail_screen.dart';
 import 'club_create_request_screen.dart';
@@ -60,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   ];
 
-  void _onJoinedClubsChanged() {
+  void _onClubDataChanged() {
     if (mounted) {
       setState(() {});
     }
@@ -69,7 +70,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    MyClubsScreen.clubsNotifier.addListener(_onJoinedClubsChanged);
+    MyClubsScreen.clubsNotifier.addListener(_onClubDataChanged);
+    ClubRepository.instance.addListener(_onClubDataChanged);
 
     _bannerPageController = PageController(
       initialPage: _bannerData.length * 1000,
@@ -87,13 +89,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    MyClubsScreen.clubsNotifier.removeListener(_onJoinedClubsChanged);
+    MyClubsScreen.clubsNotifier.removeListener(_onClubDataChanged);
+    ClubRepository.instance.removeListener(_onClubDataChanged);
     _bannerTimer.cancel();
     _bannerPageController.dispose();
     super.dispose();
   }
 
-  void _navigateToClubDetail(BuildContext context, HomeDataMap club) {
+  /// 수정된 동아리명·소개·정기모임·모집상태를 저장소에서 실시간 조회
+  HomeDataMap _resolveLatestClubMap(HomeDataMap raw) {
+    final int? clubId = raw['clubId'] as int?;
+    if (clubId == null) return raw;
+    final cached = ClubRepository.instance.getCachedClub(clubId);
+    if (cached == null) return raw;
+
+    return {
+      ...raw,
+      'clubName': cached.clubName,
+      'title': cached.clubName,
+      'tag': cached.category,
+      'description': cached.description,
+      'desc': cached.description,
+      'meetingTime': cached.meetingTime,
+      'time': cached.meetingTime,
+      'location': cached.location,
+      'isRecruiting': cached.isRecruiting,
+      'memberCount': cached.memberCount,
+    };
+  }
+
+  void _navigateToClubDetail(BuildContext context, HomeDataMap rawClub) {
+    final club = _resolveLatestClubMap(rawClub);
     final int clubId = club['clubId'] as int? ?? 1;
     final String clubName =
         (club['clubName'] ?? club['title'])?.toString() ?? '동아리';
@@ -109,18 +135,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final bool isRecruiting = club['isRecruiting'] as bool? ?? true;
     final int memberCount = club['memberCount'] as int? ?? 0;
 
-    final initialClub = ClubModel(
-      clubId: clubId,
-      clubName: clubName,
-      category: category,
-      isRecruiting: isRecruiting,
-      description: description,
-      logoUrl: logoUrl,
-      bannerUrl: logoUrl,
-      meetingTime: meetingTime,
-      location: location,
-      memberCount: memberCount,
-    );
+    final initialClub =
+        ClubRepository.instance.getCachedClub(clubId) ??
+        ClubModel(
+          clubId: clubId,
+          clubName: clubName,
+          category: category,
+          isRecruiting: isRecruiting,
+          description: description,
+          logoUrl: logoUrl,
+          bannerUrl: logoUrl,
+          meetingTime: meetingTime,
+          location: location,
+          memberCount: memberCount,
+        );
 
     Navigator.push(
       context,
@@ -333,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
               itemCount: myClubs.length,
               separatorBuilder: (context, index) => const SizedBox(width: 12.0),
               itemBuilder: (context, index) {
-                final club = myClubs[index];
+                final club = _resolveLatestClubMap(myClubs[index]);
                 final String clubName = club['clubName'].toString();
                 final String description = club['description'].toString();
                 final String meetingTime = club['meetingTime'].toString();
@@ -418,11 +446,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                     color: Color(0xFF9E9E9E),
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    meetingTime,
-                                    style: const TextStyle(
-                                      fontSize: 12.0,
-                                      color: Color(0xFF9E9E9E),
+                                  Expanded(
+                                    child: Text(
+                                      meetingTime,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.0,
+                                        color: Color(0xFF9E9E9E),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -514,7 +546,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemCount: aiClubs.length,
             separatorBuilder: (context, index) => const SizedBox(width: 14.0),
             itemBuilder: (context, index) {
-              final club = aiClubs[index];
+              final club = _resolveLatestClubMap(aiClubs[index]);
 
               return GestureDetector(
                 onTap: () => _navigateToClubDetail(context, club),
@@ -693,7 +725,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 16.0),
           Column(
-            children: hotClubs.map((club) {
+            children: hotClubs.map((rawClub) {
+              final club = _resolveLatestClubMap(rawClub);
+
               return GestureDetector(
                 onTap: () => _navigateToClubDetail(context, club),
                 child: Container(
@@ -818,7 +852,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildUrgentDeadlineSection() {
-    final HomeDataMap cubeClub = {
+    final HomeDataMap cubeClub = _resolveLatestClubMap({
       'clubId': 2,
       'isRecruiting': true,
       'title': 'CUBE (큐브)',
@@ -827,7 +861,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'image': 'assets/images/cube.png',
       'time': '매주 목요일 18:00',
       'location': '본관 405호',
-    };
+    });
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20.0),
@@ -890,7 +924,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          cubeClub['tag'].toString(),
+                          '${cubeClub['title']} · ${cubeClub['tag']}',
                           style: const TextStyle(
                             fontSize: 11.0,
                             color: Color(0xFF9E9E9E),

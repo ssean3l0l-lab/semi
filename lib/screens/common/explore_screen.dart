@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
+import '../../utils/korean_search_utils.dart';
 import 'club_detail_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -43,10 +44,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   List<ClubModel> get _filteredClubs {
-    if (_searchQuery.isNotEmpty) {
-      final query = _searchQuery.toLowerCase();
+    final query = _searchQuery.trim();
+    if (query.isNotEmpty) {
       return _allClubs
-          .where((club) => club.clubName.toLowerCase().contains(query))
+          .where((club) => KoreanSearchUtils.matches(club.clubName, query))
           .toList();
     }
     if (_selectedCategory == '전체') {
@@ -135,17 +136,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     child: TextField(
                       controller: _searchController,
                       textInputAction: TextInputAction.search,
+                      onChanged: (value) {
+                        setState(() {
+                          _searchQuery = value.trim();
+                        });
+                      },
                       onSubmitted: (value) {
                         setState(() {
                           _searchQuery = value.trim();
                         });
                       },
+                      style: const TextStyle(
+                        color: Color(0xFF191919),
+                        fontSize: 14.0,
+                      ),
                       decoration: const InputDecoration(
-                        hintText: '관심 있는 동아리를 검색해보세요',
-                        hintStyle: TextStyle(
-                          color: Color(0xFF9E9E9E),
-                          fontSize: 14.0,
-                        ),
                         border: InputBorder.none,
                         isDense: true,
                       ),
@@ -170,7 +175,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
           const SizedBox(height: 8.0),
-
           if (_searchQuery.isEmpty) ...[
             SizedBox(
               height: 40.0,
@@ -217,7 +221,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
             const SizedBox(height: 12.0),
           ],
-
           Expanded(
             child: _isLoading
                 ? const Center(

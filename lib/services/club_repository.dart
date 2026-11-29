@@ -1,10 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/club_models.dart';
 import '../screens/common/my_clubs_screen.dart';
 
 typedef ClubList = List<ClubModel>;
 typedef BoardSummaryList = List<BoardSummaryModel>;
 
-class ClubRepository {
+class ClubRepository extends ChangeNotifier {
   ClubRepository._();
   static final ClubRepository instance = ClubRepository._();
 
@@ -17,6 +19,25 @@ class ClubRepository {
 
   bool isClubJoined(int clubId) {
     return joinedClubIds.contains(clubId);
+  }
+
+  ClubModel? getCachedClub(int clubId) {
+    for (final club in _mockClubs) {
+      if (club.clubId == clubId) {
+        return club;
+      }
+    }
+    return null;
+  }
+
+  ClubModel? findClubByName(String clubName) {
+    final normalized = clubName.trim().toLowerCase();
+    for (final club in _mockClubs) {
+      if (club.clubName.trim().toLowerCase() == normalized) {
+        return club;
+      }
+    }
+    return null;
   }
 
   Future<ClubList> fetchClubs() async {
@@ -32,9 +53,156 @@ class ClubRepository {
     );
   }
 
+  Future<ClubModel> updateClubDetail(ClubModel updatedClub) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final idx = _mockClubs.indexWhere((c) => c.clubId == updatedClub.clubId);
+    if (idx != -1) {
+      _mockClubs[idx] = updatedClub;
+    }
+
+    final joinedIndex = MyClubsScreen.joinedClubs.indexWhere(
+      (item) => item['clubId'] == updatedClub.clubId,
+    );
+    if (joinedIndex != -1) {
+      MyClubsScreen.joinedClubs[joinedIndex]['clubName'] = updatedClub.clubName;
+      MyClubsScreen.joinedClubs[joinedIndex]['description'] =
+          updatedClub.description;
+      MyClubsScreen.joinedClubs[joinedIndex]['meetingTime'] =
+          updatedClub.meetingTime;
+      MyClubsScreen.joinedClubs[joinedIndex]['location'] = updatedClub.location;
+      MyClubsScreen.joinedClubs[joinedIndex]['isRecruiting'] =
+          updatedClub.isRecruiting;
+      MyClubsScreen.clubsNotifier.notify();
+    }
+
+    notifyListeners();
+    return updatedClub;
+  }
+
+  Future<ClubApplicationModel> submitClubApplication(
+    ClubApplicationModel application,
+  ) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final list = _applicationsByClub.putIfAbsent(application.clubId, () => []);
+    final now = DateTime.now();
+    final created = ClubApplicationModel(
+      applicationId: now.millisecondsSinceEpoch,
+      clubId: application.clubId,
+      userId: application.userId,
+      studentId: application.studentId,
+      applicantName: application.applicantName,
+      department: application.department,
+      grade: application.grade,
+      appliedAt: now,
+      status: JoinApplicationStatus.pending,
+      motive: application.motive,
+      interests: application.interests,
+      tools: application.tools,
+      experience: application.experience,
+      preparation: application.preparation,
+    );
+    list.insert(0, created);
+
+    final targetClub = getCachedClub(application.clubId);
+    _myApplicationStatuses.insert(
+      0,
+      UserClubApplicationStatusModel(
+        applicationId: created.applicationId,
+        clubId: created.clubId,
+        clubName: targetClub?.clubName ?? '동아리',
+        category: targetClub?.category ?? '학술',
+        logoUrl: targetClub?.logoUrl ?? 'assets/images/logo-helloworld.png',
+        isActive: true,
+        statusText: '서류심사중',
+        steps: const ['지원완료', '서류심사', '최종합격'],
+        currentStep: 1,
+        noticeTitle: '지원서 접수 완료',
+        noticeDetail: '운영진 서류 검토 후 결과 및 면접 일정을 안내해 드립니다.',
+      ),
+    );
+
+    notifyListeners();
+    return created;
+  }
+
+  Future<List<ClubApplicationModel>> fetchClubApplications(int clubId) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final raw = List<ClubApplicationModel>.from(
+      _applicationsByClub[clubId] ?? const [],
+    );
+
+    final pending =
+        raw.where((a) => a.status == JoinApplicationStatus.pending).toList()
+          ..sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
+
+    final processed =
+        raw.where((a) => a.status != JoinApplicationStatus.pending).toList()
+          ..sort((a, b) {
+            final aTime = a.processedAt ?? a.appliedAt;
+            final bTime = b.processedAt ?? b.appliedAt;
+            return bTime.compareTo(aTime);
+          });
+
+    return [...pending, ...processed];
+  }
+
+  Future<ClubApplicationModel> decideClubApplication({
+    required int clubId,
+    required int applicationId,
+    required bool approve,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    final newStatus = approve
+        ? JoinApplicationStatus.approved
+        : JoinApplicationStatus.rejected;
+
+    final list = _applicationsByClub[clubId] ?? [];
+    final idx = list.indexWhere((a) => a.applicationId == applicationId);
+    if (idx == -1) {
+      throw StateError('해당 가입 신청 내역을 찾을 수 없습니다.');
+    }
+
+    final updated = list[idx].copyWith(
+      status: newStatus,
+      processedAt: DateTime.now(),
+    );
+    list.removeAt(idx);
+    list.insert(0, updated);
+
+    if (approve) {
+      final clubIdx = _mockClubs.indexWhere((c) => c.clubId == clubId);
+      if (clubIdx != -1) {
+        _mockClubs[clubIdx] = _mockClubs[clubIdx].copyWith(
+          memberCount: _mockClubs[clubIdx].memberCount + 1,
+        );
+      }
+    }
+
+    notifyListeners();
+    return updated;
+  }
+
+  Future<List<UserClubApplicationStatusModel>>
+  fetchMyApplicationStatuses() async {
+    await Future.delayed(const Duration(milliseconds: 150));
+    return _myApplicationStatuses.map(_syncApplicationStatusWithClub).toList();
+  }
+
+  UserClubApplicationStatusModel _syncApplicationStatusWithClub(
+    UserClubApplicationStatusModel status,
+  ) {
+    final cached = getCachedClub(status.clubId);
+    if (cached == null) return status;
+    return status.copyWith(
+      clubName: cached.clubName,
+      category: cached.category,
+      logoUrl: cached.logoUrl.isNotEmpty ? cached.logoUrl : status.logoUrl,
+    );
+  }
+
   Future<BoardSummaryList> fetchAllBoardSummaries() async {
     await Future.delayed(const Duration(milliseconds: 150));
-    return _allBoardSummaries;
+    return _allBoardSummaries.map(_syncBoardSummaryWithClub).toList();
   }
 
   Future<BoardSummaryList> fetchMyBoardSummaries() async {
@@ -42,8 +210,246 @@ class ClubRepository {
     final currentJoinedIds = joinedClubIds;
     return _allBoardSummaries
         .where((board) => currentJoinedIds.contains(board.clubId))
+        .map(_syncBoardSummaryWithClub)
         .toList();
   }
+
+  BoardSummaryModel _syncBoardSummaryWithClub(BoardSummaryModel summary) {
+    final cached = getCachedClub(summary.clubId);
+    if (cached == null) return summary;
+    return BoardSummaryModel(
+      clubId: summary.clubId,
+      clubName: cached.clubName,
+      category: cached.category,
+      memberCount: cached.memberCount,
+      logoUrl: summary.logoUrl,
+      newPostCount: summary.newPostCount,
+      recentPosts: summary.recentPosts,
+    );
+  }
+
+  static final List<UserClubApplicationStatusModel> _myApplicationStatuses = [
+    const UserClubApplicationStatusModel(
+      applicationId: 5001,
+      clubId: 5,
+      clubName: 'ORANGE',
+      category: '체육/스포츠',
+      logoUrl: 'assets/images/logo-orange.png',
+      isActive: true,
+      statusText: '면접 대기',
+      steps: ['지원완료', '서류합격', '면접대기', '최종합격'],
+      currentStep: 2,
+      noticeTitle: '면접 안내 일정',
+      noticeDetail: '3월 18일 (화) 15:30 | 산학협력관 4층 대회의실',
+    ),
+    const UserClubApplicationStatusModel(
+      applicationId: 5002,
+      clubId: 12,
+      clubName: '아리아 (ARIA)',
+      category: '사회/봉사',
+      logoUrl: 'assets/images/logo-aria.png',
+      isActive: true,
+      statusText: '서류심사중',
+      steps: ['지원완료', '서류심사', '최종합격'],
+      currentStep: 1,
+      noticeTitle: '서류 발표 일정',
+      noticeDetail: '3월 21일 (금) 12:30 | 4층 대회의실',
+    ),
+    const UserClubApplicationStatusModel(
+      applicationId: 4001,
+      clubId: 1,
+      clubName: 'HelloWorld',
+      category: '학술',
+      logoUrl: 'assets/images/logo-helloworld.png',
+      isActive: false,
+      result: '최종 합격',
+      appliedDate: '2026.03.10',
+    ),
+    const UserClubApplicationStatusModel(
+      applicationId: 4002,
+      clubId: 10,
+      clubName: '버디',
+      category: '문화/예술',
+      logoUrl: 'assets/images/logo-buddy.png',
+      isActive: false,
+      result: '불합격',
+      appliedDate: '2026.02.28',
+    ),
+    const UserClubApplicationStatusModel(
+      applicationId: 4003,
+      clubId: 9,
+      clubName: '오프레임(Off-frame)',
+      category: '문화/예술',
+      logoUrl: 'assets/images/logo-offframe.png',
+      isActive: false,
+      result: '최종 합격',
+      appliedDate: '2025.12.08',
+    ),
+    const UserClubApplicationStatusModel(
+      applicationId: 4004,
+      clubId: 7,
+      clubName: '디포스 (D-Force)',
+      category: '문화/예술',
+      logoUrl: 'assets/images/logo-dforce.png',
+      isActive: false,
+      result: '지원 취소',
+      appliedDate: '2025.03.02',
+    ),
+  ];
+
+  static final Map<int, List<ClubApplicationModel>> _applicationsByClub = {
+    1: [
+      ClubApplicationModel(
+        applicationId: 101,
+        clubId: 1,
+        userId: 3001,
+        studentId: '2026136014',
+        applicantName: '이서연',
+        department: '컴퓨터소프트웨어과',
+        grade: '1학년',
+        appliedAt: DateTime(2026, 3, 14, 16, 42),
+        status: JoinApplicationStatus.pending,
+        motive: '기초부터 차근차근 배우면서 실제 배포되는 모바일 앱을 팀원들과 함께 만들어보고 싶어 지원했습니다.',
+        interests: const ['모바일 앱', '프론트엔드', 'UI / UX'],
+        tools: 'Python 기초 문법과 Figma 프로토타이핑을 다뤄보았습니다.',
+        experience: '1학년 전공 수업에서 파이썬 미니 계산기 프로젝트를 구현하며 예외 처리를 경험했습니다.',
+        preparation: '매주 수요일 정기 모임에 빠짐없이 참여할 수 있으며, 기록하고 정리하는 습관이 강점입니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 102,
+        clubId: 1,
+        userId: 3002,
+        studentId: '2025142038',
+        applicantName: '김희찬',
+        department: 'AI빅데이터과',
+        grade: '2학년',
+        appliedAt: DateTime(2026, 3, 13, 14, 18),
+        status: JoinApplicationStatus.pending,
+        motive: '백엔드 서버와 데이터베이스 설계에 관심이 많아 스터디와 해커톤에 참여하고자 지원합니다.',
+        interests: const ['백엔드', 'AI · 데이터'],
+        tools: 'Java, MariaDB, Git 기본 명령어를 사용해 보았습니다.',
+        experience: 'JSP와 JDBC를 연동해 간단한 게시판 CRUD 기능을 구현해 본 경험이 있습니다.',
+        preparation: '새로운 기술을 배우는 데 두려움이 없고, 팀 프로젝트에서 맡은 일정을 끝까지 책임집니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 103,
+        clubId: 1,
+        userId: 3003,
+        studentId: '2024151027',
+        applicantName: '성 은',
+        department: 'IT미디어콘텐츠과',
+        grade: '3학년',
+        appliedAt: DateTime(2026, 3, 12, 10, 05),
+        status: JoinApplicationStatus.pending,
+        motive: '혼자 공부하는 것보다 선배, 동기들과 코드 리뷰를 주고받으며 성장하고 싶어 지원했습니다.',
+        interests: const ['프론트엔드', 'UI / UX'],
+        tools: 'HTML/CSS, JavaScript 기초와 Figma를 학습했습니다.',
+        experience: '개인 포트폴리오 웹페이지를 제작하며 반응형 레이아웃 문제를 해결했습니다.',
+        preparation: '원활한 커뮤니케이션과 적극적인 질문 태도를 갖추고 있습니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 104,
+        clubId: 1,
+        userId: 3004,
+        studentId: '2025124019',
+        applicantName: '정민호',
+        department: '스마트자동화과',
+        grade: '2학년',
+        appliedAt: DateTime(2026, 3, 11, 19, 37),
+        status: JoinApplicationStatus.pending,
+        motive: '임베디드 센서 데이터를 모바일 앱과 연동하는 사이드 프로젝트를 해보고 싶어 지원했습니다.',
+        interests: const ['백엔드', '모바일 앱', '아직 탐색 중'],
+        tools: 'C언어, Python, Raspberry Pi, GitHub',
+        experience: '교내 캡스톤 기초 과제에서 온습도 측정 데이터를 웹 대시보드로 전송했습니다.',
+        preparation: '문제가 생기면 끝까지 원인을 분석하는 끈기와 성실함을 갖추고 있습니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 91,
+        clubId: 1,
+        userId: 2901,
+        studentId: '2025163041',
+        applicantName: '송예지',
+        department: '세무회계과',
+        grade: '2학년',
+        appliedAt: DateTime(2026, 3, 10, 11, 20),
+        status: JoinApplicationStatus.rejected,
+        processedAt: DateTime(2026, 3, 11, 14, 0),
+        motive: '동아리 활동을 통해 다양한 개발 경험을 쌓고 싶습니다.',
+        interests: const ['게임 개발'],
+        tools: '없음',
+        experience: '아직 개발 경험은 없지만 열심히 배우겠습니다.',
+        preparation: '성실하게 참여하겠습니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 92,
+        clubId: 1,
+        userId: 2902,
+        studentId: '2024136019',
+        applicantName: '구희명',
+        department: '컴퓨터소프트웨어과',
+        grade: '3학년',
+        appliedAt: DateTime(2026, 3, 9, 17, 50),
+        status: JoinApplicationStatus.approved,
+        processedAt: DateTime(2026, 3, 11, 15, 10),
+        motive: 'Flutter와 Dart로 교내 생활에 도움이 되는 앱을 개발해보고 싶어 지원했습니다.',
+        interests: const ['모바일 앱', '백엔드'],
+        tools: 'Dart, Flutter, GitHub',
+        experience: '상태 관리와 REST API 비동기 통신 예제를 직접 구현해 보았습니다.',
+        preparation: '주 2회 이상 스터디 시간을 확보해 두었습니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 93,
+        clubId: 1,
+        userId: 2903,
+        studentId: '2022136033',
+        applicantName: '신재유',
+        department: '시각디자인과',
+        grade: '4학년',
+        appliedAt: DateTime(2026, 3, 8, 13, 15),
+        status: JoinApplicationStatus.approved,
+        processedAt: DateTime(2026, 3, 11, 16, 45),
+        motive: '해커톤 출전과 서비스 런칭 경험을 쌓고 싶어 HelloWorld에 지원합니다.',
+        interests: const ['프론트엔드', 'UI / UX'],
+        tools: 'Figma, VS Code, JavaScript',
+        experience: '교내 아이디어톤에서 UI 설계와 프로토타입 발표를 담당했습니다.',
+        preparation: '팀원들과 일정을 조율하고 문서를 체계적으로 정리하는 능력이 있습니다.',
+      ),
+    ],
+    9: [
+      ClubApplicationModel(
+        applicationId: 901,
+        clubId: 9,
+        userId: 3101,
+        studentId: '2026118052',
+        applicantName: '한지우',
+        department: '디지털디자인과',
+        grade: '1학년',
+        appliedAt: DateTime(2026, 3, 14, 15, 12),
+        status: JoinApplicationStatus.pending,
+        motive: '캠퍼스의 계절과 일상을 필름 감성으로 기록하고 사진전에 출품해 보고 싶습니다.',
+        interests: const ['UI / UX', '아직 탐색 중'],
+        tools: 'Adobe Lightroom, 스마트폰 수동 촬영',
+        experience: '고등학교 사진반에서 교내 축제 스냅 촬영 및 보정을 담당했습니다.',
+        preparation: '금요일 정기 출사 일정에 모두 참여 가능하며 보정 툴 공유도 가능합니다.',
+      ),
+      ClubApplicationModel(
+        applicationId: 902,
+        clubId: 9,
+        userId: 3102,
+        studentId: '2023151018',
+        applicantName: '오태양',
+        department: 'IT미디어콘텐츠과',
+        grade: '3학년',
+        appliedAt: DateTime(2026, 3, 12, 18, 29),
+        status: JoinApplicationStatus.pending,
+        motive: '단편 영상 촬영과 색보정 작업을 동아리원들과 협업하며 제작하고 싶어 지원했습니다.',
+        interests: const ['모바일 앱', 'UI / UX'],
+        tools: 'Premiere Pro, DaVinci Resolve, Sony A7C',
+        experience: '학과 홍보 브이로그 촬영 및 편집을 총괄한 경험이 있습니다.',
+        preparation: '개인 미러리스 카메라와 삼각대 장비를 보유하고 있어 출사 시 지원할 수 있습니다.',
+      ),
+    ],
+  };
 
   static const BoardSummaryList _allBoardSummaries = [
     BoardSummaryModel(

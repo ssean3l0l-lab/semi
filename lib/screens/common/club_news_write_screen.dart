@@ -156,7 +156,7 @@ class _ClubNewsWriteScreenState extends State {
     if (result == 'saved') {
       _saveCurrentAsDraft();
     } else if (result == 'discard') {
-      Navigator.pop(context);
+      _navigateToNewsScreen();
     }
   }
 

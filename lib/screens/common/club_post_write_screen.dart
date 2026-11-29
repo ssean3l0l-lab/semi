@@ -36,8 +36,19 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
   final List<String> _tags = [];
   final List<BoardAttachmentModel> _attachments = [];
 
+  int? _loadedDraftId;
+  bool _allowPop = false;
+
   bool get _effectiveIsPresident => widget.isPresident ?? AppRole.isPresident;
   bool get _isEditing => widget.editingPost != null;
+
+  bool get _hasDraftableContent {
+    if (_isEditing) return false;
+    return _titleController.text.trim().isNotEmpty ||
+        _contentController.text.trim().isNotEmpty ||
+        _attachments.isNotEmpty ||
+        _tags.isNotEmpty;
+  }
 
   List<String> get _availableBoards {
     return BoardRepository.defaultBoardCategories
@@ -77,6 +88,143 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$y.$m.$d. $hh:$mm';
+  }
+
+  bool _isSameStringList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  bool _isSameAttachments(
+    List<BoardAttachmentModel> a,
+    List<BoardAttachmentModel> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i].fileName != b[i].fileName || a[i].fileUrl != b[i].fileUrl) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _saveCurrentAsDraft() {
+    final trimmedTitle = _titleController.text.trim();
+    final trimmedContent = _contentController.text.trim();
+
+    if (_loadedDraftId != null) {
+      BoardRepository.instance.deleteDraft(widget.clubId, _loadedDraftId!);
+      _loadedDraftId = null;
+    }
+
+    if (_hasDraftableContent) {
+      final existingDrafts = BoardRepository.instance.getDrafts(widget.clubId);
+      final isDuplicate = existingDrafts.any(
+        (d) =>
+            d.boardCategory == _selectedBoard &&
+            d.title.trim() == trimmedTitle &&
+            d.content.trim() == trimmedContent &&
+            d.noticeType == _noticeType &&
+            d.isAnonymous == _isAnonymous &&
+            _isSameStringList(d.tags, _tags) &&
+            _isSameAttachments(d.attachments, _attachments),
+      );
+
+      if (!isDuplicate) {
+        BoardRepository.instance.saveDraft(
+          clubId: widget.clubId,
+          boardCategory: _selectedBoard,
+          title: trimmedTitle,
+          content: trimmedContent,
+          tags: _tags,
+          attachments: _attachments,
+          noticeType: _noticeType,
+          isAnonymous: _isAnonymous,
+        );
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('작성 중인 글이 임시저장되었습니다.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    }
+
+    setState(() {
+      _allowPop = true;
+    });
+    Navigator.pop(context);
+  }
+
+  Future<void> _handleExitAttempt() async {
+    if (!_hasDraftableContent) {
+      setState(() {
+        _allowPop = true;
+      });
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16.0),
+        ),
+        title: const Text(
+          '임시저장',
+          style: TextStyle(
+            fontSize: 17.0,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF191919),
+          ),
+        ),
+        content: const Text(
+          '작성 중인 게시물을 임시저장하시겠습니까?',
+          style: TextStyle(
+            fontSize: 14.0,
+            color: Color(0xFF555555),
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'discard'),
+            child: const Text(
+              '저장 안 함',
+              style: TextStyle(color: Color(0xFF9E9E9E)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'save'),
+            child: const Text(
+              '임시저장',
+              style: TextStyle(
+                color: Color(0xFF8CC63F),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || action == null) return;
+
+    if (action == 'save') {
+      _saveCurrentAsDraft();
+      return;
+    }
+
+    setState(() {
+      _allowPop = true;
+    });
+    Navigator.pop(context);
   }
 
   void _showBoardSelectSheet() {
@@ -384,26 +532,6 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
     });
   }
 
-  void _saveDraft() {
-    BoardRepository.instance.saveDraft(
-      clubId: widget.clubId,
-      boardCategory: _selectedBoard,
-      title: _titleController.text.trim(),
-      content: _contentController.text.trim(),
-      tags: _tags,
-      attachments: _attachments,
-      noticeType: _noticeType,
-      isAnonymous: _isAnonymous,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('임시저장되었습니다.'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-    setState(() {});
-  }
-
   void _showDraftsSheet() {
     showModalBottomSheet(
       context: context,
@@ -433,13 +561,25 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                         ),
                       ),
                     ),
-                    Text(
-                      '임시저장 목록 (${drafts.length})',
-                      style: const TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF191919),
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '임시저장함 (${drafts.length})',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF191919),
+                          ),
+                        ),
+                        const Text(
+                          '',
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            color: Color(0xFF9E9E9E),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12.0),
                     if (drafts.isEmpty)
@@ -476,7 +616,7 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                                 ),
                               ),
                               subtitle: Text(
-                                _formatFullDateTime(draft.savedAt),
+                                '${draft.boardCategory ?? '게시판 미선택'} · ${_formatFullDateTime(draft.savedAt)}',
                                 style: const TextStyle(
                                   fontSize: 12.0,
                                   color: Color(0xFF9E9E9E),
@@ -493,12 +633,16 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                                     widget.clubId,
                                     draft.draftId,
                                   );
+                                  if (_loadedDraftId == draft.draftId) {
+                                    _loadedDraftId = null;
+                                  }
                                   setSheetState(() {});
                                   setState(() {});
                                 },
                               ),
                               onTap: () {
                                 setState(() {
+                                  _loadedDraftId = draft.draftId;
                                   _selectedBoard = draft.boardCategory;
                                   _titleController.text = draft.title;
                                   _contentController.text = draft.content;
@@ -512,6 +656,12 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                                   _isAnonymous = draft.isAnonymous;
                                 });
                                 Navigator.pop(sheetContext);
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('임시저장된 글을 불러왔습니다.'),
+                                    duration: Duration(seconds: 1),
+                                  ),
+                                );
                               },
                             );
                           },
@@ -571,9 +721,15 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
         dto,
         authorName: UserSession.currentNickname,
       );
+      if (_loadedDraftId != null) {
+        BoardRepository.instance.deleteDraft(widget.clubId, _loadedDraftId!);
+      }
     }
 
     if (!mounted) return;
+    setState(() {
+      _allowPop = true;
+    });
     Navigator.pop(context, savedPost);
   }
 
@@ -592,412 +748,402 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
   Widget build(BuildContext context) {
     final draftCount = BoardRepository.instance.getDrafts(widget.clubId).length;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
+    return PopScope(
+      canPop: _allowPop || !_hasDraftableContent,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleExitAttempt();
+      },
+      child: Scaffold(
         backgroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Color(0xFF191919), size: 22.0),
-          onPressed: () => Navigator.pop(context),
-        ),
-        titleSpacing: 0,
-        title: Text(
-          _isEditing ? '게시글 수정' : '글쓰기',
-          style: const TextStyle(
-            fontSize: 17.5,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF191919),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.close, color: Color(0xFF191919), size: 22.0),
+            onPressed: _handleExitAttempt,
           ),
-        ),
-        actions: [
-          if (!_isEditing) ...[
-            TextButton(
-              onPressed: _saveDraft,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                minimumSize: Size.zero,
-              ),
-              child: const Text(
-                '임시저장',
-                style: TextStyle(
-                  fontSize: 13.0,
-                  color: Color(0xFF757575),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          titleSpacing: 0,
+          title: Text(
+            _isEditing ? '게시글 수정' : '글쓰기',
+            style: const TextStyle(
+              fontSize: 17.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF191919),
             ),
-            if (draftCount > 0)
-              GestureDetector(
-                onTap: _showDraftsSheet,
-                child: Container(
-                  margin: const EdgeInsets.only(right: 6.0),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7.0,
-                    vertical: 2.0,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
-                    borderRadius: BorderRadius.circular(10.0),
+          ),
+          actions: [
+            if (!_isEditing) ...[
+              if (draftCount > 0)
+                TextButton(
+                  onPressed: _showDraftsSheet,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF555555),
+                    padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                    minimumSize: Size.zero,
                   ),
                   child: Text(
-                    '$draftCount',
+                    '임시 $draftCount',
                     style: const TextStyle(
-                      fontSize: 12.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF555555),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
+              TextButton(
+                onPressed: _saveCurrentAsDraft,
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF555555),
+                  padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                  minimumSize: Size.zero,
+                ),
+                child: const Text(
+                  '임시저장',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                ),
               ),
+            ],
+            Padding(
+              padding: const EdgeInsets.only(right: 16.0, left: 6.0),
+              child: ElevatedButton(
+                onPressed: _submitPost,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF8CC63F),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0,
+                    vertical: 8.0,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20.0),
+                  ),
+                ),
+                child: Text(
+                  _isEditing ? '수정' : '등록',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
           ],
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0, left: 4.0),
-            child: ElevatedButton(
-              onPressed: _submitPost,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF8CC63F),
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0,
-                  vertical: 8.0,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20.0),
-                ),
-              ),
-              child: Text(
-                _isEditing ? '수정' : '등록',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(1.0),
+            child: Container(color: const Color(0xFFEEEEEE), height: 1.0),
           ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1.0),
-          child: Container(color: const Color(0xFFEEEEEE), height: 1.0),
         ),
-      ),
-      body: Column(
-        children: [
-          // 게시판 선택 바
-          InkWell(
-            onTap: _showBoardSelectSheet,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20.0,
-                vertical: 15.0,
-              ),
-              decoration: const BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
+        body: Column(
+          children: [
+            InkWell(
+              onTap: _showBoardSelectSheet,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20.0,
+                  vertical: 15.0,
+                ),
+                decoration: const BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      _selectedBoard ?? '게시판을 선택하세요',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: _selectedBoard != null
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: _selectedBoard != null
+                            ? const Color(0xFF191919)
+                            : const Color(0xFF9E9E9E),
+                      ),
+                    ),
+                    const Spacer(),
+                    const Icon(
+                      Icons.keyboard_arrow_down,
+                      color: Color(0xFF757575),
+                      size: 22.0,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Text(
-                    _selectedBoard ?? '게시판을 선택하세요',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: _selectedBoard != null
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: _selectedBoard != null
-                          ? const Color(0xFF191919)
-                          : const Color(0xFF9E9E9E),
-                    ),
-                  ),
-                  const Spacer(),
-                  const Icon(
-                    Icons.keyboard_arrow_down,
-                    color: Color(0xFF757575),
-                    size: 22.0,
-                  ),
-                ],
-              ),
             ),
-          ),
-
-          // 본문 입력 영역
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_effectiveIsPresident &&
-                      _noticeType != BoardNoticeType.none)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 10.0),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10.0,
-                        vertical: 4.0,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _noticeType == BoardNoticeType.pinned
-                            ? const Color(0xFFFEE2E2)
-                            : const Color(0xFFF1F8E9),
-                        borderRadius: BorderRadius.circular(6.0),
-                      ),
-                      child: Text(
-                        _noticeBadgeLabel,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_effectiveIsPresident &&
+                        _noticeType != BoardNoticeType.none)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10.0),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10.0,
+                          vertical: 4.0,
+                        ),
+                        decoration: BoxDecoration(
                           color: _noticeType == BoardNoticeType.pinned
-                              ? const Color(0xFFEF4444)
-                              : const Color(0xFF8CC63F),
+                              ? const Color(0xFFFEE2E2)
+                              : const Color(0xFFF1F8E9),
+                          borderRadius: BorderRadius.circular(6.0),
+                        ),
+                        child: Text(
+                          _noticeBadgeLabel,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: _noticeType == BoardNoticeType.pinned
+                                ? const Color(0xFFEF4444)
+                                : const Color(0xFF8CC63F),
+                          ),
                         ),
                       ),
-                    ),
-                  TextField(
-                    controller: _titleController,
-                    style: const TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: '제목을 입력하세요.',
-                      hintStyle: TextStyle(
+                    TextField(
+                      controller: _titleController,
+                      style: const TextStyle(
                         fontSize: 18.0,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFFBDBDBD),
+                        color: Color(0xFF191919),
                       ),
-                      border: InputBorder.none,
+                      decoration: const InputDecoration(
+                        hintText: '제목을 입력하세요.',
+                        hintStyle: TextStyle(
+                          fontSize: 18.0,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFBDBDBD),
+                        ),
+                        border: InputBorder.none,
+                      ),
                     ),
-                  ),
-                  const Divider(height: 20.0, color: Color(0xFFF2F2F2)),
-                  TextField(
-                    controller: _contentController,
-                    maxLines: null,
-                    minLines: 8,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      color: Color(0xFF333333),
-                      height: 1.6,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: '내용을 입력하세요.',
-                      hintStyle: TextStyle(
+                    const Divider(height: 20.0, color: Color(0xFFF2F2F2)),
+                    TextField(
+                      controller: _contentController,
+                      maxLines: null,
+                      minLines: 8,
+                      style: const TextStyle(
                         fontSize: 14.5,
-                        color: Color(0xFFBDBDBD),
+                        color: Color(0xFF333333),
+                        height: 1.6,
                       ),
-                      border: InputBorder.none,
+                      decoration: const InputDecoration(
+                        hintText: '내용을 입력하세요.',
+                        hintStyle: TextStyle(
+                          fontSize: 14.5,
+                          color: Color(0xFFBDBDBD),
+                        ),
+                        border: InputBorder.none,
+                      ),
                     ),
-                  ),
-
-                  // 태그 목록
-                  if (_tags.isNotEmpty) ...[
-                    const SizedBox(height: 16.0),
-                    Wrap(
-                      spacing: 6.0,
-                      runSpacing: 6.0,
-                      children: _tags.map((tag) {
-                        return Chip(
-                          label: Text(
-                            '#$tag',
-                            style: const TextStyle(
-                              fontSize: 12.0,
-                              color: Color(0xFF8CC63F),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          backgroundColor: const Color(0xFFF1F8E9),
-                          deleteIconColor: const Color(0xFF8CC63F),
-                          side: BorderSide.none,
-                          onDeleted: () {
-                            setState(() {
-                              _tags.remove(tag);
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                  ],
-
-                  // 첨부파일 목록
-                  if (_attachments.isNotEmpty) ...[
-                    const SizedBox(height: 16.0),
-                    Column(
-                      children: _attachments.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final item = entry.value;
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 8.0),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12.0,
-                            vertical: 10.0,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF8F9FA),
-                            borderRadius: BorderRadius.circular(10.0),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                item.type == BoardAttachmentType.image
-                                    ? Icons.image_outlined
-                                    : Icons.description_outlined,
-                                size: 20.0,
-                                color: const Color(0xFF8CC63F),
+                    if (_tags.isNotEmpty) ...[
+                      const SizedBox(height: 16.0),
+                      Wrap(
+                        spacing: 6.0,
+                        runSpacing: 6.0,
+                        children: _tags.map((tag) {
+                          return Chip(
+                            label: Text(
+                              '#$tag',
+                              style: const TextStyle(
+                                fontSize: 12.0,
+                                color: Color(0xFF8CC63F),
+                                fontWeight: FontWeight.w600,
                               ),
-                              const SizedBox(width: 10.0),
-                              Expanded(
-                                child: Text(
-                                  item.fileName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.0,
-                                    color: Color(0xFF191919),
+                            ),
+                            backgroundColor: const Color(0xFFF1F8E9),
+                            deleteIconColor: const Color(0xFF8CC63F),
+                            side: BorderSide.none,
+                            onDeleted: () {
+                              setState(() {
+                                _tags.remove(tag);
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                    if (_attachments.isNotEmpty) ...[
+                      const SizedBox(height: 16.0),
+                      Column(
+                        children: _attachments.asMap().entries.map((entry) {
+                          final idx = entry.key;
+                          final item = entry.value;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8.0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12.0,
+                              vertical: 10.0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8F9FA),
+                              borderRadius: BorderRadius.circular(10.0),
+                              border: Border.all(
+                                color: const Color(0xFFE5E7EB),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  item.type == BoardAttachmentType.image
+                                      ? Icons.image_outlined
+                                      : Icons.description_outlined,
+                                  size: 20.0,
+                                  color: const Color(0xFF8CC63F),
+                                ),
+                                const SizedBox(width: 10.0),
+                                Expanded(
+                                  child: Text(
+                                    item.fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.0,
+                                      color: Color(0xFF191919),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _attachments.removeAt(idx);
-                                  });
-                                },
-                                child: const Icon(
-                                  Icons.close,
-                                  size: 18.0,
-                                  color: Color(0xFF9E9E9E),
+                                GestureDetector(
+                                  onTap: () {
+                                    setState(() {
+                                      _attachments.removeAt(idx);
+                                    });
+                                  },
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 18.0,
+                                    color: Color(0xFF9E9E9E),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-          ),
-
-          // 하단 툴바 (사진 / 파일 / 태그 / 공지 설정 / 익명)
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16.0,
-                vertical: 10.0,
-              ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(
-                  top: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
                 ),
               ),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.image_outlined,
-                      color: Color(0xFF555555),
-                      size: 22.0,
-                    ),
-                    onPressed: _addSampleImageAttachment,
-                    tooltip: '사진 첨부',
+            ),
+            SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 10.0,
+                ),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.attach_file,
-                      color: Color(0xFF555555),
-                      size: 22.0,
-                    ),
-                    onPressed: _addSampleFileAttachment,
-                    tooltip: '파일 첨부',
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.tag,
-                      color: Color(0xFF555555),
-                      size: 22.0,
-                    ),
-                    onPressed: _showTagInputDialog,
-                    tooltip: '태그 추가',
-                  ),
-                  if (_effectiveIsPresident)
-                    TextButton.icon(
-                      onPressed: _showNoticeSettingDialog,
-                      icon: Icon(
-                        Icons.campaign_outlined,
-                        size: 19.0,
-                        color: _noticeType != BoardNoticeType.none
-                            ? const Color(0xFF8CC63F)
-                            : const Color(0xFF555555),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.image_outlined,
+                        color: Color(0xFF555555),
+                        size: 22.0,
                       ),
-                      label: Text(
-                        _noticeBadgeLabel,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                      onPressed: _addSampleImageAttachment,
+                      tooltip: '사진 첨부',
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.attach_file,
+                        color: Color(0xFF555555),
+                        size: 22.0,
+                      ),
+                      onPressed: _addSampleFileAttachment,
+                      tooltip: '파일 첨부',
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.tag,
+                        color: Color(0xFF555555),
+                        size: 22.0,
+                      ),
+                      onPressed: _showTagInputDialog,
+                      tooltip: '태그 추가',
+                    ),
+                    if (_effectiveIsPresident)
+                      TextButton.icon(
+                        onPressed: _showNoticeSettingDialog,
+                        icon: Icon(
+                          Icons.campaign_outlined,
+                          size: 19.0,
                           color: _noticeType != BoardNoticeType.none
                               ? const Color(0xFF8CC63F)
                               : const Color(0xFF555555),
                         ),
+                        label: Text(
+                          _noticeBadgeLabel,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: _noticeType != BoardNoticeType.none
+                                ? const Color(0xFF8CC63F)
+                                : const Color(0xFF555555),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _isAnonymous = !_isAnonymous;
+                        });
+                      },
+                      child: Row(
+                        children: [
+                          Text(
+                            '익명',
+                            style: TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.w600,
+                              color: _isAnonymous
+                                  ? const Color(0xFF8CC63F)
+                                  : const Color(0xFF757575),
+                            ),
+                          ),
+                          const SizedBox(width: 6.0),
+                          SizedBox(
+                            width: 18.0,
+                            height: 18.0,
+                            child: Checkbox(
+                              value: _isAnonymous,
+                              activeColor: const Color(0xFF8CC63F),
+                              side: const BorderSide(
+                                color: Color(0xFFBDBDBD),
+                                width: 1.5,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4.0),
+                              ),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onChanged: (val) {
+                                setState(() {
+                                  _isAnonymous = val ?? false;
+                                });
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _isAnonymous = !_isAnonymous;
-                      });
-                    },
-                    child: Row(
-                      children: [
-                        Text(
-                          '익명',
-                          style: TextStyle(
-                            fontSize: 13.0,
-                            fontWeight: FontWeight.w600,
-                            color: _isAnonymous
-                                ? const Color(0xFF8CC63F)
-                                : const Color(0xFF757575),
-                          ),
-                        ),
-                        const SizedBox(width: 6.0),
-                        SizedBox(
-                          width: 18.0,
-                          height: 18.0,
-                          child: Checkbox(
-                            value: _isAnonymous,
-                            activeColor: const Color(0xFF8CC63F),
-                            side: const BorderSide(
-                              color: Color(0xFFBDBDBD),
-                              width: 1.5,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4.0),
-                            ),
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            onChanged: (val) {
-                              setState(() {
-                                _isAnonymous = val ?? false;
-                              });
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

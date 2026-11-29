@@ -1,69 +1,70 @@
 import 'package:flutter/material.dart';
 
+import '../../models/club_models.dart';
+import '../../services/club_repository.dart';
+
 class ApplicationStatusScreen extends StatefulWidget {
   const ApplicationStatusScreen({super.key});
 
   @override
-  State createState() => _ApplicationStatusScreenState();
+  State<ApplicationStatusScreen> createState() =>
+      _ApplicationStatusScreenState();
 }
 
-class _ApplicationStatusScreenState extends State {
+class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
   int _selectedTabIndex = 0; // 0: 지원중인 동아리, 1: 지난 지원 이력
+  bool _isLoading = true;
+  List<UserClubApplicationStatusModel> _allStatuses = [];
 
-  final List _activeApplications = [
-    {
-      'clubName': 'orange',
-      'logo': 'assets/images/logo-orange.png',
-      'statusText': '면접 대기',
-      'steps': ['지원완료', '서류합격', '면접대기', '최종합격'],
-      'currentStep': 2,
-      'noticeTitle': '면접 안내 일정',
-      'noticeDetail': '3월 18일 (화) 15:30 | 산학협력관 4층 대회의실',
-    },
-    {
-      'clubName': '아리아',
-      'logo': 'assets/images/logo-aria.png',
-      'statusText': '서류심사중',
-      'steps': ['지원완료', '서류심사', '최종합격'],
-      'currentStep': 1,
-      'noticeTitle': '서류 발표 일정',
-      'noticeDetail': '3월 21일 (금) 12:30 | 4층 대회의실',
-    },
-  ];
+  List<UserClubApplicationStatusModel> get _activeApplications =>
+      _allStatuses.where((item) => item.isActive).toList();
 
-  final List _pastApplications = [
-    {
-      'clubName': 'HelloWorld',
-      'category': '체육/스포츠',
-      'logo': 'assets/images/logo-helloworld.png',
-      'result': '최종 합격',
-      'appliedDate': '2026.03.10',
-    },
-    {
-      'clubName': '버디',
-      'category': '사회/봉사',
-      'logo': 'assets/images/logo-buddy.png',
-      'result': '불합격',
-      'appliedDate': '2026.02.30',
-    },
-    {
-      'clubName': '오프레임(Off-frame)',
-      'category': '문화/예술',
-      'logo': 'assets/images/logo-offframe.png',
-      'result': '최종 합격',
-      'appliedDate': '2025.12.08',
-    },
-    {
-      'clubName': '디포스',
-      'category': '문화/예술',
-      'logo': 'assets/images/logo-dforce.png',
-      'result': '지원 취소',
-      'appliedDate': '2025.03.02',
-    },
-  ];
+  List<UserClubApplicationStatusModel> get _pastApplications =>
+      _allStatuses.where((item) => !item.isActive).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    ClubRepository.instance.addListener(_onClubDataChanged);
+    _loadApplicationStatuses();
+  }
+
+  @override
+  void dispose() {
+    ClubRepository.instance.removeListener(_onClubDataChanged);
+    super.dispose();
+  }
+
+  void _onClubDataChanged() {
+    _loadApplicationStatuses();
+  }
+
+  Future<void> _loadApplicationStatuses() async {
+    final data = await ClubRepository.instance.fetchMyApplicationStatuses();
+    if (!mounted) return;
+    setState(() {
+      _allStatuses = data;
+      _isLoading = false;
+    });
+  }
+
+  UserClubApplicationStatusModel _resolveLatest(
+    UserClubApplicationStatusModel item,
+  ) {
+    final cached = ClubRepository.instance.getCachedClub(item.clubId);
+    if (cached == null) return item;
+    return item.copyWith(
+      clubName: cached.clubName,
+      category: cached.category,
+      logoUrl: cached.logoUrl.isNotEmpty ? cached.logoUrl : item.logoUrl,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final activeList = _activeApplications;
+    final pastList = _pastApplications;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
@@ -98,14 +99,14 @@ class _ApplicationStatusScreenState extends State {
                 Expanded(
                   child: _buildTabButton(
                     index: 0,
-                    label: '지원중인 동아리 (${_activeApplications.length})',
+                    label: '지원중인 동아리 (${activeList.length})',
                   ),
                 ),
                 Expanded(
                   child: _buildTabButton(
                     index: 1,
                     label: _selectedTabIndex == 1
-                        ? '지난 지원 이력 (${_pastApplications.length})'
+                        ? '지난 지원 이력 (${pastList.length})'
                         : '지난 지원 이력',
                   ),
                 ),
@@ -113,9 +114,13 @@ class _ApplicationStatusScreenState extends State {
             ),
           ),
           Expanded(
-            child: _selectedTabIndex == 0
-                ? _buildActiveList()
-                : _buildPastList(),
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
+                  )
+                : (_selectedTabIndex == 0
+                      ? _buildActiveList(activeList)
+                      : _buildPastList(pastList)),
           ),
         ],
       ),
@@ -160,8 +165,8 @@ class _ApplicationStatusScreenState extends State {
     );
   }
 
-  Widget _buildActiveList() {
-    if (_activeApplications.isEmpty) {
+  Widget _buildActiveList(List<UserClubApplicationStatusModel> activeList) {
+    if (activeList.isEmpty) {
       return const Center(
         child: Text(
           '현재 지원중인 동아리가 없습니다.',
@@ -172,12 +177,12 @@ class _ApplicationStatusScreenState extends State {
 
     return ListView.separated(
       padding: const EdgeInsets.all(20.0),
-      itemCount: _activeApplications.length,
+      itemCount: activeList.length,
       separatorBuilder: (context, index) => const SizedBox(height: 16.0),
       itemBuilder: (context, index) {
-        final item = _activeApplications[index] as Map;
-        final List steps = item['steps'] as List;
-        final int currentStep = item['currentStep'] as int;
+        final item = _resolveLatest(activeList[index]);
+        final List<String> steps = item.steps;
+        final int currentStep = item.currentStep;
 
         return Container(
           padding: const EdgeInsets.all(20.0),
@@ -194,7 +199,7 @@ class _ApplicationStatusScreenState extends State {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10.0),
                     child: Image.asset(
-                      item['logo'].toString(),
+                      item.logoUrl,
                       width: 44.0,
                       height: 44.0,
                       fit: BoxFit.cover,
@@ -216,7 +221,7 @@ class _ApplicationStatusScreenState extends State {
                   const SizedBox(width: 12.0),
                   Expanded(
                     child: Text(
-                      item['clubName'].toString(),
+                      item.clubName,
                       style: const TextStyle(
                         fontSize: 16.0,
                         fontWeight: FontWeight.bold,
@@ -234,7 +239,7 @@ class _ApplicationStatusScreenState extends State {
                       borderRadius: BorderRadius.circular(8.0),
                     ),
                     child: Text(
-                      item['statusText'].toString(),
+                      item.statusText,
                       style: const TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.bold,
@@ -261,7 +266,7 @@ class _ApplicationStatusScreenState extends State {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item['noticeTitle'].toString(),
+                      item.noticeTitle,
                       style: const TextStyle(
                         fontSize: 12.0,
                         fontWeight: FontWeight.bold,
@@ -270,7 +275,7 @@ class _ApplicationStatusScreenState extends State {
                     ),
                     const SizedBox(height: 4.0),
                     Text(
-                      item['noticeDetail'].toString(),
+                      item.noticeDetail,
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: Color(0xFF4B5563),
@@ -286,8 +291,8 @@ class _ApplicationStatusScreenState extends State {
     );
   }
 
-  Widget _buildStepProgress(List steps, int currentStep) {
-    final List rowChildren = [];
+  Widget _buildStepProgress(List<String> steps, int currentStep) {
+    final List<Widget> rowChildren = [];
 
     for (int i = 0; i < steps.length; i++) {
       final bool isCompleted = i < currentStep;
@@ -303,7 +308,7 @@ class _ApplicationStatusScreenState extends State {
             ),
             const SizedBox(height: 6.0),
             Text(
-              steps[i].toString(),
+              steps[i],
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
@@ -348,7 +353,7 @@ class _ApplicationStatusScreenState extends State {
       padding: const EdgeInsets.symmetric(horizontal: 6.0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
-        children: rowChildren.cast(),
+        children: rowChildren,
       ),
     );
   }
@@ -432,8 +437,8 @@ class _ApplicationStatusScreenState extends State {
     );
   }
 
-  Widget _buildPastList() {
-    if (_pastApplications.isEmpty) {
+  Widget _buildPastList(List<UserClubApplicationStatusModel> pastList) {
+    if (pastList.isEmpty) {
       return const Center(
         child: Text(
           '지난 지원 이력이 없습니다.',
@@ -444,11 +449,11 @@ class _ApplicationStatusScreenState extends State {
 
     return ListView.separated(
       padding: const EdgeInsets.all(20.0),
-      itemCount: _pastApplications.length,
+      itemCount: pastList.length,
       separatorBuilder: (context, index) => const SizedBox(height: 14.0),
       itemBuilder: (context, index) {
-        final item = _pastApplications[index] as Map;
-        final String result = item['result'].toString();
+        final item = _resolveLatest(pastList[index]);
+        final String result = item.result;
 
         Color badgeBgColor;
         Color badgeTextColor;
@@ -486,7 +491,7 @@ class _ApplicationStatusScreenState extends State {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10.0),
                       child: Image.asset(
-                        item['logo'].toString(),
+                        item.logoUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) =>
                             const Icon(
@@ -503,7 +508,7 @@ class _ApplicationStatusScreenState extends State {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          item['clubName'].toString(),
+                          item.clubName,
                           style: const TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.bold,
@@ -512,7 +517,7 @@ class _ApplicationStatusScreenState extends State {
                         ),
                         const SizedBox(height: 3.0),
                         Text(
-                          item['category'].toString(),
+                          item.category,
                           style: const TextStyle(
                             fontSize: 12.5,
                             color: Color(0xFF757575),
@@ -557,7 +562,7 @@ class _ApplicationStatusScreenState extends State {
                     style: TextStyle(fontSize: 12.5, color: Color(0xFF757575)),
                   ),
                   Text(
-                    item['appliedDate'].toString(),
+                    item.appliedDate,
                     style: const TextStyle(
                       fontSize: 13.0,
                       fontWeight: FontWeight.w500,

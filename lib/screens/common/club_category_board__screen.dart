@@ -1,8 +1,10 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/app_role.dart';
 import '../../models/board_post_models.dart';
 import '../../services/board_repository.dart';
+import '../../services/club_repository.dart';
 import '../../services/user_session.dart';
 import '../../utils/korean_search_utils.dart';
 import 'club_board_drawer.dart';
@@ -32,18 +34,25 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
+  late String _currentBoardName;
+  String? _resolvedClubName;
   bool _isSearching = false;
   bool _isLoading = true;
   bool _isFavorite = false;
-  PostList _allPosts = [];
+  PostList _posts = [];
 
   bool get _effectiveIsPresident => widget.isPresident ?? AppRole.isPresident;
+
+  String get _effectiveClubName {
+    final latest = _resolvedClubName?.trim() ?? '';
+    return latest.isNotEmpty ? latest : widget.clubName;
+  }
 
   @override
   void initState() {
     super.initState();
-    _syncFavoriteState();
-    _loadPosts();
+    _currentBoardName = widget.boardName;
+    _loadData();
   }
 
   @override
@@ -52,82 +61,65 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
     super.dispose();
   }
 
-  void _syncFavoriteState() {
+  Future<void> _loadData() async {
+    final clubDetail = await ClubRepository.instance.fetchClubDetail(
+      widget.clubId,
+    );
+    final latestName =
+        (clubDetail.clubId == widget.clubId &&
+            clubDetail.clubName.trim().isNotEmpty)
+        ? clubDetail.clubName
+        : widget.clubName;
+
+    final posts = await BoardRepository.instance.fetchPosts(
+      widget.clubId,
+      clubName: latestName,
+    );
     final favorites = BoardRepository.instance.getFavoriteBoards(
       widget.clubId,
       userId: UserSession.currentUserId,
     );
-    _isFavorite = favorites.contains(widget.boardName);
+
+    if (!mounted) return;
+    setState(() {
+      _resolvedClubName = latestName;
+      _posts = posts;
+      _isFavorite = favorites.contains(_currentBoardName);
+      _isLoading = false;
+    });
   }
 
   Future<void> _toggleFavorite() async {
     final updated = await BoardRepository.instance.toggleFavoriteBoard(
       widget.clubId,
-      widget.boardName,
+      _currentBoardName,
       userId: UserSession.currentUserId,
     );
     if (!mounted) return;
-    final bool isNowFavorite = updated.contains(widget.boardName);
+    final nowFavorite = updated.contains(_currentBoardName);
     setState(() {
-      _isFavorite = isNowFavorite;
+      _isFavorite = nowFavorite;
     });
 
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          isNowFavorite
-              ? "'${widget.boardName}' 즐겨찾기가 설정되었습니다. 새 게시물이 올라오면 알림을 받을 수 있어요."
-              : "'${widget.boardName}' 즐겨찾기가 해제되었습니다. 더 이상 새 게시물 알림을 받지 않습니다.",
+          nowFavorite
+              ? "'$_currentBoardName' 즐겨찾기가 설정되었습니다."
+              : "'$_currentBoardName' 즐겨찾기가 해제되었습니다.",
         ),
-        duration: const Duration(seconds: 2),
+        duration: const Duration(seconds: 1),
       ),
     );
   }
 
-  Future<void> _loadPosts() async {
-    final posts = await BoardRepository.instance.fetchPosts(
-      widget.clubId,
-      clubName: widget.clubName,
-    );
-    if (!mounted) return;
-    setState(() {
-      _syncFavoriteState();
-      _allPosts = posts;
-      _isLoading = false;
-    });
-  }
-
-  /// 어느 게시판에서나 맨 위에 고정되는 필독 공지
-  BoardPostModel? get _pinnedPost {
-    for (final post in _allPosts) {
-      if (post.isPinned) return post;
-    }
-    return null;
-  }
-
-  /// 해당 게시판 화면 상단에 고정되는 게시판 공지
-  PostList get _boardNotices {
-    return _allPosts
-        .where(
-          (post) =>
-              post.boardCategory == widget.boardName && post.isBoardNotice,
-        )
-        .toList();
-  }
-
-  /// 해당 게시판의 일반 게시글 목록 (초성 검색 포함)
-  PostList get _regularPosts {
+  PostList _getFilteredPosts() {
     final query = _searchController.text.trim();
-    return _allPosts.where((post) {
-      if (post.boardCategory != widget.boardName) return false;
-      if (post.isPinned || post.isBoardNotice) return false;
-      if (query.isNotEmpty) {
-        return KoreanSearchUtils.matches(post.title, query) ||
-            KoreanSearchUtils.matches(post.content, query);
-      }
-      return true;
+    if (query.isEmpty) return _posts;
+
+    return _posts.where((post) {
+      return KoreanSearchUtils.matches(post.title, query) ||
+          KoreanSearchUtils.matches(post.content, query);
     }).toList();
   }
 
@@ -137,13 +129,13 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
       MaterialPageRoute(
         builder: (context) => ClubPostDetailScreen(
           clubId: widget.clubId,
-          clubName: widget.clubName,
+          clubName: _effectiveClubName,
           initialPost: post,
           isPresident: _effectiveIsPresident,
         ),
       ),
     );
-    await _loadPosts();
+    await _loadData();
   }
 
   Future<void> _openWriteScreen() async {
@@ -152,14 +144,13 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
       MaterialPageRoute(
         builder: (context) => ClubPostWriteScreen(
           clubId: widget.clubId,
-          clubName: widget.clubName,
+          clubName: _effectiveClubName,
           isPresident: _effectiveIsPresident,
-          initialBoardCategory: widget.boardName,
         ),
       ),
     );
     if (created != null) {
-      await _loadPosts();
+      await _loadData();
     }
   }
 
@@ -279,76 +270,35 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
     );
   }
 
-  Widget _buildNoticeBanner(
-    BoardPostModel post, {
-    required String badgeText,
-    required Color badgeBgColor,
-    required Color badgeTextColor,
+  Widget _buildCircleActionButton({
+    required IconData icon,
+    Color iconColor = const Color(0xFF191919),
+    required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: () => _openPostDetail(post),
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 13.0),
+        width: 36.0,
+        height: 36.0,
         decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(
-            bottom: BorderSide(color: Color(0xFFEEEEEE), width: 1.0),
-          ),
+          color: Color(0xFFF5F5F5),
+          shape: BoxShape.circle,
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8.0,
-                vertical: 3.0,
-              ),
-              decoration: BoxDecoration(
-                color: badgeBgColor,
-                borderRadius: BorderRadius.circular(6.0),
-              ),
-              child: Text(
-                badgeText,
-                style: TextStyle(
-                  fontSize: 11.0,
-                  fontWeight: FontWeight.bold,
-                  color: badgeTextColor,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10.0),
-            Expanded(
-              child: Text(
-                post.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14.0,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF191919),
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right,
-              size: 18.0,
-              color: Color(0xFFBDBDBD),
-            ),
-          ],
-        ),
+        child: Icon(icon, color: iconColor, size: 20.0),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final pinnedPost = _pinnedPost;
-    final boardNotices = _boardNotices;
-    final regularPosts = _regularPosts;
+    final filteredPosts = _getFilteredPosts();
 
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: Colors.white,
+      drawerDragStartBehavior: DragStartBehavior.down,
+      drawerEdgeDragWidth: 60.0,
+      endDrawerEnableOpenDragGesture: true,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -367,10 +317,10 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
                 controller: _searchController,
                 autofocus: true,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: '제목, 내용, 초성 검색...',
+                decoration: InputDecoration(
+                  hintText: '$_currentBoardName 내 검색',
                   border: InputBorder.none,
-                  hintStyle: TextStyle(fontSize: 14.0),
+                  hintStyle: const TextStyle(fontSize: 14.0),
                 ),
                 style: const TextStyle(fontSize: 14.0),
               )
@@ -378,15 +328,15 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.boardName,
+                    _currentBoardName,
                     style: const TextStyle(
-                      fontSize: 17.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.bold,
                       color: Color(0xFF191919),
                     ),
                   ),
                   Text(
-                    widget.clubName,
+                    _effectiveClubName,
                     style: const TextStyle(
                       fontSize: 11.5,
                       color: Color(0xFF757575),
@@ -395,6 +345,14 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
                 ],
               ),
         actions: [
+          _buildCircleActionButton(
+            icon: _isFavorite ? Icons.star : Icons.star_border,
+            iconColor: _isFavorite
+                ? const Color(0xFFFFC107)
+                : const Color(0xFF757575),
+            onTap: _toggleFavorite,
+          ),
+          const SizedBox(width: 8.0),
           _buildCircleActionButton(
             icon: _isSearching ? Icons.close : Icons.search,
             onTap: () {
@@ -406,14 +364,6 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
           ),
           const SizedBox(width: 8.0),
           _buildCircleActionButton(
-            icon: _isFavorite ? Icons.star : Icons.star_border,
-            iconColor: _isFavorite
-                ? const Color(0xFFFFC107)
-                : const Color(0xFF191919),
-            onTap: _toggleFavorite,
-          ),
-          const SizedBox(width: 8.0),
-          _buildCircleActionButton(
             icon: Icons.menu,
             onTap: () {
               _scaffoldKey.currentState?.openEndDrawer();
@@ -421,46 +371,31 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
           ),
           const SizedBox(width: 16.0),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1.0),
-          child: Container(color: const Color(0xFFEEEEEE), height: 1.0),
-        ),
       ),
       endDrawer: ClubBoardDrawer(
         clubId: widget.clubId,
-        clubName: widget.clubName,
-        selectedBoard: widget.boardName,
+        clubName: _effectiveClubName,
+        selectedBoard: _currentBoardName,
         isPresident: _effectiveIsPresident,
-        onActivityUpdated: _loadPosts,
+        onSelectBoard: (boardName) {
+          setState(() {
+            _currentBoardName = boardName;
+            _isSearching = false;
+            _searchController.clear();
+          });
+          _loadData();
+        },
+        onActivityUpdated: _loadData,
       ),
       body: Column(
         children: [
-          // 1. 필독 공지 (어느 게시판에서나 최상단 고정)
-          if (pinnedPost != null)
-            _buildNoticeBanner(
-              pinnedPost,
-              badgeText: '필독',
-              badgeBgColor: const Color(0xFFFEE2E2),
-              badgeTextColor: const Color(0xFFEF4444),
-            ),
-
-          // 2. 게시판 공지 (해당 게시판 상단 고정 + '공지' 뱃지)
-          ...boardNotices.map(
-            (notice) => _buildNoticeBanner(
-              notice,
-              badgeText: '공지',
-              badgeBgColor: const Color(0xFFF1F8E9),
-              badgeTextColor: const Color(0xFF8CC63F),
-            ),
-          ),
-
-          // 3. 해당 게시판 일반 게시글 목록
+          const Divider(height: 1.0, thickness: 1.0, color: Color(0xFFEEEEEE)),
           Expanded(
             child: _isLoading
                 ? const Center(
                     child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
                   )
-                : regularPosts.isEmpty
+                : filteredPosts.isEmpty
                 ? const Center(
                     child: Text(
                       '등록된 게시글이 없습니다.',
@@ -472,17 +407,17 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
                   )
                 : RefreshIndicator(
                     color: const Color(0xFF8CC63F),
-                    onRefresh: _loadPosts,
+                    onRefresh: _loadData,
                     child: ListView.separated(
                       padding: const EdgeInsets.only(bottom: 84.0),
-                      itemCount: regularPosts.length,
+                      itemCount: filteredPosts.length,
                       separatorBuilder: (context, index) => const Divider(
                         height: 1.0,
                         thickness: 1.0,
                         color: Color(0xFFF2F2F2),
                       ),
                       itemBuilder: (context, index) {
-                        final post = regularPosts[index];
+                        final post = filteredPosts[index];
                         final hasAttachments = post.attachments.isNotEmpty;
 
                         return InkWell(
@@ -557,7 +492,7 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
                                                     widget.clubId,
                                                     post.postId,
                                                   );
-                                              await _loadPosts();
+                                              await _loadData();
                                             },
                                             child: Row(
                                               children: [
@@ -624,25 +559,6 @@ class _ClubCategoryBoardScreenState extends State<ClubCategoryBoardScreen> {
         elevation: 4.0,
         shape: const CircleBorder(),
         child: const Icon(Icons.add, color: Colors.white, size: 28.0),
-      ),
-    );
-  }
-
-  Widget _buildCircleActionButton({
-    required IconData icon,
-    required VoidCallback onTap,
-    Color iconColor = const Color(0xFF191919),
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36.0,
-        height: 36.0,
-        decoration: const BoxDecoration(
-          color: Color(0xFFF5F5F5),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: iconColor, size: 20.0),
       ),
     );
   }

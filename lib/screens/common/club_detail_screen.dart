@@ -131,6 +131,9 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
     }
 
     final currentClub = club!;
+    final String coverImagePath = currentClub.bannerUrl.isNotEmpty
+        ? currentClub.bannerUrl
+        : currentClub.logoUrl;
     final displayItems = _getSyncedGridItems(currentClub.clubName);
     final bool isRecruiting = currentClub.isRecruiting;
     final bool isJoined = ClubRepository.instance.isClubJoined(
@@ -165,26 +168,69 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildImage(
-                  currentClub.logoUrl,
-                  height: 200.0,
-                  width: double.infinity,
-                  fallback: Container(
-                    height: 200.0,
-                    color: const Color(0xFF263238),
-                    child: Center(
-                      child: Text(
-                        currentClub.clubName,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                // 상단 바탕 이미지(bannerUrl) + 좌측 하단 프로필 로고(logoUrl, 하얀 테두리 제거·그림자 유지)
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    _buildImage(
+                      coverImagePath,
+                      height: 200.0,
+                      width: double.infinity,
+                      fallback: Container(
+                        height: 200.0,
+                        width: double.infinity,
+                        color: const Color(0xFF263238),
+                        child: Center(
+                          child: Text(
+                            currentClub.clubName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Positioned(
+                      left: 20.0,
+                      bottom: -34.0,
+                      child: Container(
+                        width: 68.0,
+                        height: 68.0,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16.0),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.12),
+                              blurRadius: 10.0,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16.0),
+                          child: _buildImage(
+                            currentClub.logoUrl,
+                            width: 68.0,
+                            height: 68.0,
+                            fallback: Container(
+                              color: const Color(0xFFF1F8E9),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.group,
+                                  color: Color(0xFF8CC63F),
+                                  size: 28.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20.0),
+                const SizedBox(height: 46.0),
 
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),

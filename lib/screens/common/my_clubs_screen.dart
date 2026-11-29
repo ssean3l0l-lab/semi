@@ -4,6 +4,11 @@ import '../../config/app_role.dart';
 import '../../models/club_models.dart';
 import 'club_board_screen.dart';
 import 'club_detail_screen.dart';
+import 'club_edit_screen.dart';
+import 'club_fee_manage_screen.dart';
+import 'club_join_manage_screen.dart';
+import 'club_ledger_screen.dart';
+import 'club_member_manage_screen.dart';
 
 typedef ClubItemMap = Map<String, dynamic>;
 
@@ -54,7 +59,25 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
   List<ClubItemMap> get _myClubs => MyClubsScreen.joinedClubs;
 
   bool get _effectiveIsPresident {
-    return widget.isPresident ?? AppRole.isPresident;
+    return AppRole.isPresident && (widget.isPresident ?? true);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    AppRole.presidentNotifier.addListener(_onRoleChanged);
+  }
+
+  @override
+  void dispose() {
+    AppRole.presidentNotifier.removeListener(_onRoleChanged);
+    super.dispose();
+  }
+
+  void _onRoleChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _showWithdrawConfirmAlert(
@@ -167,7 +190,6 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                       ),
                     ),
                     const SizedBox(height: 18.0),
-
                     ...List.generate(reasons.length, (i) {
                       final bool isSelected = selectedReasonIndex == i;
                       return GestureDetector(
@@ -236,7 +258,6 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                         ),
                       );
                     }),
-
                     if (isOtherSelected) ...[
                       const SizedBox(height: 4.0),
                       const Text(
@@ -287,7 +308,6 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                       ),
                     ],
                     const SizedBox(height: 18.0),
-
                     Row(
                       children: [
                         Expanded(
@@ -516,17 +536,30 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14.0),
                             ),
-                            onSelected: (value) {
+                            onSelected: (value) async {
                               if (value == 'manage') {
-                                Navigator.push(
+                                if (!_effectiveIsPresident) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('동아리 회장만 접근할 수 있는 화면입니다.'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                await Navigator.push(
                                   context,
                                   MaterialPageRoute(
                                     builder: (context) => ClubManageScreen(
+                                      clubId: clubId,
                                       clubName: clubName,
                                       clubLogo: logo,
+                                      isPresident: _effectiveIsPresident,
                                     ),
                                   ),
                                 );
+                                if (mounted) {
+                                  setState(() {});
+                                }
                               } else if (value == 'withdraw') {
                                 _showWithdrawDialog(index, clubName);
                               }
@@ -599,7 +632,6 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                         ],
                       ),
                       const SizedBox(height: 16.0),
-
                       Row(
                         children: [
                           Expanded(
@@ -697,18 +729,81 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
   }
 }
 
-class ClubManageScreen extends StatelessWidget {
+class ClubManageScreen extends StatefulWidget {
+  final int? clubId;
   final String clubName;
   final String clubLogo;
+  final bool? isPresident;
 
   const ClubManageScreen({
     super.key,
+    this.clubId,
     required this.clubName,
     required this.clubLogo,
+    this.isPresident,
   });
 
   @override
+  State<ClubManageScreen> createState() => _ClubManageScreenState();
+}
+
+class _ClubManageScreenState extends State<ClubManageScreen> {
+  late String _currentClubName;
+  late String _currentClubLogo;
+
+  bool get _effectiveIsPresident =>
+      AppRole.isPresident && (widget.isPresident ?? true);
+
+  int get _resolvedClubId {
+    if (widget.clubId != null) return widget.clubId!;
+    final matched = MyClubsScreen.joinedClubs.firstWhere(
+      (c) => c['clubName'] == _currentClubName,
+      orElse: () => {'clubId': 1},
+    );
+    return matched['clubId'] as int? ?? 1;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _currentClubName = widget.clubName;
+    _currentClubLogo = widget.clubLogo;
+
+    AppRole.presidentNotifier.addListener(_handleRoleRevoked);
+
+    if (!_effectiveIsPresident) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('동아리 회장만 접근할 수 있는 화면입니다.')),
+        );
+        Navigator.pop(context);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    AppRole.presidentNotifier.removeListener(_handleRoleRevoked);
+    super.dispose();
+  }
+
+  void _handleRoleRevoked() {
+    if (!mounted) return;
+    if (!AppRole.isPresident) {
+      final route = ModalRoute.of(context);
+      if (route != null && route.isCurrent) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (!_effectiveIsPresident) {
+      return const Scaffold(backgroundColor: Colors.white);
+    }
+
     final List<ClubItemMap> manageMenus = [
       {'icon': Icons.edit_outlined, 'title': '동아리 상세 정보 수정'},
       {'icon': Icons.person_add_alt_1_outlined, 'title': '가입 신청 관리'},
@@ -762,7 +857,7 @@ class ClubManageScreen extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12.0),
                   child: Image.asset(
-                    clubLogo,
+                    _currentClubLogo,
                     width: 56.0,
                     height: 56.0,
                     fit: BoxFit.cover,
@@ -772,7 +867,7 @@ class ClubManageScreen extends StatelessWidget {
                       color: const Color(0xFF1E293B),
                       alignment: Alignment.center,
                       child: Text(
-                        clubName.substring(0, 1),
+                        _currentClubName.substring(0, 1),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -784,7 +879,7 @@ class ClubManageScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 14.0),
                 Text(
-                  clubName,
+                  _currentClubName,
                   style: const TextStyle(
                     fontSize: 17.0,
                     fontWeight: FontWeight.bold,
@@ -794,7 +889,6 @@ class ClubManageScreen extends StatelessWidget {
               ],
             ),
           ),
-
           Container(
             color: Colors.white,
             child: ListView.separated(
@@ -808,14 +902,77 @@ class ClubManageScreen extends StatelessWidget {
               ),
               itemBuilder: (context, index) {
                 final menu = manageMenus[index];
+                final title = menu['title'].toString();
+
                 return InkWell(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${menu['title']} 화면으로 이동합니다.'),
-                        duration: const Duration(seconds: 1),
-                      ),
-                    );
+                  onTap: () async {
+                    if (!_effectiveIsPresident) return;
+
+                    if (title == '동아리 상세 정보 수정') {
+                      final updated = await Navigator.push<ClubModel>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubEditScreen(
+                            clubId: _resolvedClubId,
+                            isPresident: _effectiveIsPresident,
+                          ),
+                        ),
+                      );
+                      if (updated != null && mounted) {
+                        setState(() {
+                          _currentClubName = updated.clubName;
+                        });
+                      }
+                    } else if (title == '가입 신청 관리') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubJoinManageScreen(
+                            clubId: _resolvedClubId,
+                            clubName: _currentClubName,
+                            clubLogo: _currentClubLogo,
+                            isPresident: _effectiveIsPresident,
+                          ),
+                        ),
+                      );
+                    } else if (title == '부원 명단 및 권한 관리') {
+                      final transferred = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubMemberManageScreen(
+                            clubId: _resolvedClubId,
+                            clubName: _currentClubName,
+                            isPresident: _effectiveIsPresident,
+                          ),
+                        ),
+                      );
+                      if ((transferred == true || !_effectiveIsPresident) &&
+                          mounted) {
+                        Navigator.of(context).pop();
+                      }
+                    } else if (title == '회비 관리') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubFeeManageScreen(
+                            clubId: _resolvedClubId,
+                            clubName: _currentClubName,
+                            isPresident: _effectiveIsPresident,
+                          ),
+                        ),
+                      );
+                    } else if (title == '장부 관리') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubLedgerScreen(
+                            clubId: _resolvedClubId,
+                            clubName: _currentClubName,
+                            isPresident: _effectiveIsPresident,
+                          ),
+                        ),
+                      );
+                    }
                   },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -831,7 +988,7 @@ class ClubManageScreen extends StatelessWidget {
                         ),
                         const SizedBox(width: 14.0),
                         Text(
-                          menu['title'].toString(),
+                          title,
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w600,

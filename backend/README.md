@@ -14,6 +14,8 @@ npm run db:seed                          # 초기 데이터 넣기
 npm run dev                              # http://localhost:3000/health → {"ok":true}
 ```
 
+**새 API 점검**: 서버를 켠 채로 `node scripts/smoke-team-features.js`를 실행하면 부원·회비·장부·게시판 API를 차례로 호출해 보고, 바꾼 데이터는 원래대로 돌려놔요.
+
 DB를 처음 상태로 되돌리고 싶을 때는 `npm run db:reset`을 실행하면 돼요. 테이블을 다시 만들고 seed까지 자동으로 넣어 줘요.
 DB 안을 눈으로 보고 싶으면 `npm run db:studio`를 실행하세요. 브라우저에서 표처럼 볼 수 있어요.
 
@@ -88,8 +90,24 @@ Future<ClubList> fetchClubs() async {
 | 🔑 | DELETE | `/api/clubs/:clubId/membership` | 탈퇴 `{ reason }` |
 | 👑 | PATCH | `/api/clubs/:clubId` | 소개·모임시간·장소·모집 여부/마감일·활동 수정 |
 | 👑 | PUT | `/api/clubs/:clubId/faqs` | 동아리 FAQ 전체 교체 `{ faqs: [{question, answer}] }` |
-| 👑 | GET | `/api/clubs/:clubId/members` | 회원 목록 |
-| 👑 | PATCH | `/api/clubs/:clubId/members/:userId` | 역할 변경 `{ role: "PRESIDENT" \| "MEMBER" }` |
+| 👑 | GET | `/api/clubs/:clubId/members?role=총무&q=김` | 부원 목록 → `ClubMemberModel[]` (직책 순, 한글 직책, 학년) |
+| 👑 | PATCH | `/api/clubs/:clubId/members/:memberId/role` | 직책 변경 `{ role: "부회장" }` (회장, 부회장, 총무, 기획부장, 홍보 부장, 관리 부장, 부원) |
+| 👑 | POST | `/api/clubs/:clubId/members/:memberId/transfer-president` | 회장 권한 위임 (한 트랜잭션: 나는 부원, 대상은 회장) |
+| 👑 | DELETE | `/api/clubs/:clubId/members/:memberId` | 부원 강퇴 `{ reason? }` (회장은 강퇴 불가) |
+| 👑 | PATCH | `/api/clubs/:clubId/members/:userId` | (예전 방식) user id로 직책 변경 |
+
+### 회비 · 장부 관리 (club_fee_manage_screen, club_ledger_screen, club_ledger_write_screen)
+| | 메서드 | 경로 | 설명 |
+|---|---|---|---|
+| 👑 | GET | `/api/clubs/:clubId/fees?year=2026&month=11` | 그 달 회비 현황 → `ClubFeeRecordModel[]`. 그 달 회원 중 기록이 없는 사람은 "미납"으로 자동 생성 |
+| 👑 | PATCH | `/api/clubs/:clubId/fees/:feeId` | 한 명 납부/미납 `{ is_paid }` |
+| 👑 | PATCH | `/api/clubs/:clubId/fees/batch` | 여러 명 한 번에 `{ fee_ids: [], is_paid }` |
+| 👑 | POST | `/api/clubs/:clubId/fees/remind` | 미납자 알림 `{ year, month, target_user_ids? }` → `{ sent_count }` |
+| 👑 | GET | `/api/clubs/:clubId/ledgers?year=&month=&keyword=` | 장부 → `ClubLedgerEntryModel[]` (내용 부분 일치 + 초성 검색 + 금액) |
+| 👑 | GET | `/api/clubs/:clubId/ledgers/summary?year=&month=` | 수입/지출/잔액 |
+| 👑 | POST | `/api/clubs/:clubId/ledgers` | `{ type: "INCOME"\|"EXPENSE", transaction_date: "2026-11-03", amount, title }` |
+| 👑 | DELETE | `/api/clubs/:clubId/ledgers/:ledgerId` | 장부 삭제 |
+| 🔑 | GET | `/api/clubs/:clubId/dues`, `/account-books` | (예전 방식) 납부 내역 / 장부 + 잔액 (회원 공개) |
 
 ### 지원 (club_apply_screen, application_status_screen)
 | | 메서드 | 경로 | 설명 |
@@ -110,9 +128,14 @@ Future<ClubList> fetchClubs() async {
 | 🔑 | PATCH | `/api/clubs/:clubId/posts/:postId` | 수정 (작성자) |
 | 🔑 | DELETE | `/api/clubs/:clubId/posts/:postId` | 삭제 (작성자 또는 👑) |
 | 🔑 | POST | `/api/clubs/:clubId/posts/:postId/like` | 좋아요 토글 → 갱신된 게시글 |
-| 👑 | POST | `/api/clubs/:clubId/posts/:postId/pin` | 고정 토글 (동아리당 1개) |
-| 🔑 | POST | `/api/clubs/:clubId/posts/:postId/comments` | `{ content, isAnonymous }` |
-| 🔑 | DELETE | `/api/clubs/:clubId/posts/:postId/comments/:commentId` | 댓글 삭제 |
+| 👑 | PATCH | `/api/clubs/:clubId/posts/:postId/notice` | 공지 종류 `{ noticeType: "pinned"(필독) \| "board"(게시판 공지) \| "none" }`. 필독은 최대 2개, 넘으면 가장 오래된 필독이 게시판 공지로 |
+| 👑 | POST | `/api/clubs/:clubId/posts/:postId/pin` | 필독 토글 (위와 같은 2개 규칙) |
+| 🔓 | GET | `/api/clubs/:clubId/posts-pinned` | 필독 공지 목록 |
+| 🔑 | POST | `/api/clubs/:clubId/posts/:postId/comments` | `{ content, isAnonymous, parentCommentId? }` 답글은 한 단계 |
+| 🔑 | DELETE | `/api/clubs/:clubId/posts/:postId/comments/:commentId` | 댓글 삭제 (답글이 있으면 "삭제된 댓글입니다"로 남김) |
+| 🔑 | GET | `/api/clubs/:clubId/board-favorites` | 즐겨찾기한 게시판 `{ favorites: [] }` |
+| 🔑 | POST | `/api/clubs/:clubId/board-favorites/toggle` | 즐겨찾기 토글 `{ boardName }` |
+| 🔓 | GET | `/api/clubs/:clubId/users/:userId/board-activity` | 작성자 프로필: 작성글, 작성댓글, 댓글단 글, 좋아요한 글(본인만). 남이 보면 익명 글/댓글 제외 |
 | 🔑 | POST | `/api/clubs/:clubId/posts/:postId/comments/:commentId/like` | 댓글 좋아요 토글 |
 | 🔑 | GET/POST | `/api/clubs/:clubId/post-drafts` | 임시저장 목록 / 저장 |
 | 🔑 | DELETE | `/api/clubs/:clubId/post-drafts/:draftId` | 임시저장 삭제 |
@@ -126,8 +149,8 @@ Future<ClubList> fetchClubs() async {
 | 👑 | PATCH / DELETE | `/api/clubs/:clubId/news/:newsId` | 수정 / 삭제 |
 | 👑 | POST | `/api/clubs/:clubId/news/:newsId/pin` | 고정 토글 |
 | 🔑 | POST | `/api/clubs/:clubId/news/:newsId/like` | 좋아요 토글 |
-| 🔑 | POST | `/api/clubs/:clubId/news/:newsId/comments` | `{ text }` |
-| 🔑 | DELETE | `/api/clubs/:clubId/news/:newsId/comments/:commentId` | 댓글 삭제 |
+| 🔑 | POST | `/api/clubs/:clubId/news/:newsId/comments` | `{ text, isAnonymous?, parentCommentId? }` |
+| 🔑 | DELETE | `/api/clubs/:clubId/news/:newsId/comments/:commentId` | 댓글 삭제 (답글이 있으면 삭제 표시만) |
 | 🔑 | POST | `/api/clubs/:clubId/news/:newsId/comments/:commentId/like` | 댓글 좋아요 |
 | 👑 | GET/POST | `/api/clubs/:clubId/news-drafts` | 소식 임시저장 목록 / 저장 |
 | 👑 | DELETE | `/api/clubs/:clubId/news-drafts` | 여러 개 삭제 `{ draftIds: [] }` |

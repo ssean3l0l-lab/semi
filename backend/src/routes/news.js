@@ -8,6 +8,7 @@ const { ah, HttpError, toId, requireFields } = require('../lib/http');
 const { cleanStringArray } = require('../lib/json');
 const { requireAuth, optionalAuth, getMembership, assertClubExists, assertPresident } = require('../middleware/auth');
 const { notify } = require('../lib/notify');
+const { resolveParentId, removeComment } = require('../lib/comments');
 const s = require('../lib/serializers');
 
 // /api/clubs/:clubId/... 에 붙는 라우터
@@ -162,7 +163,7 @@ router.post(
   }),
 );
 
-// POST /api/clubs/:clubId/news/:newsId/comments — 댓글  { text }
+// POST /api/clubs/:clubId/news/:newsId/comments — 댓글/답글  { text(또는 content), isAnonymous?, parentCommentId? }
 router.post(
   '/news/:newsId/comments',
   requireAuth,
@@ -172,7 +173,10 @@ router.post(
     await findNews(clubId, newsId);
     const text = String(req.body.text ?? req.body.content ?? '').trim();
     if (!text) throw new HttpError(400, '댓글 내용을 입력해 주세요.');
-    await prisma.newsComment.create({ data: { newsId, authorId: req.user.id, content: text } });
+    const { parentId } = await resolveParentId('newsComment', 'newsId', newsId, req.body.parentCommentId);
+    await prisma.newsComment.create({
+      data: { newsId, parentId, authorId: req.user.id, content: text, isAnonymous: !!req.body.isAnonymous },
+    });
     res.status(201).json(await loadNews(newsId, req.user.id));
   }),
 );
@@ -188,11 +192,12 @@ router.delete(
     await findNews(clubId, newsId);
     const c = await prisma.newsComment.findFirst({ where: { id: commentId, newsId } });
     if (!c) throw new HttpError(404, '댓글을 찾을 수 없습니다.');
+    if (c.isDeleted) throw new HttpError(400, '이미 삭제된 댓글입니다.');
     const m = await getMembership(req.user.id, clubId);
     if (c.authorId !== req.user.id && m?.role !== 'PRESIDENT') {
       throw new HttpError(403, '작성자 또는 회장만 삭제할 수 있습니다.');
     }
-    await prisma.newsComment.delete({ where: { id: commentId } });
+    await removeComment('newsComment', c); // 답글이 있으면 "삭제된 댓글입니다"로 남김
     res.json(await loadNews(newsId, req.user.id));
   }),
 );
@@ -208,6 +213,7 @@ router.post(
     await findNews(clubId, newsId);
     const c = await prisma.newsComment.findFirst({ where: { id: commentId, newsId } });
     if (!c) throw new HttpError(404, '댓글을 찾을 수 없습니다.');
+    if (c.isDeleted) throw new HttpError(400, '삭제된 댓글입니다.');
     const key = { userId_commentId: { userId: req.user.id, commentId } };
     if (await prisma.newsCommentLike.findUnique({ where: key })) await prisma.newsCommentLike.delete({ where: key });
     else await prisma.newsCommentLike.create({ data: { userId: req.user.id, commentId } });

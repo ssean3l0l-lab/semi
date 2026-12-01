@@ -46,6 +46,8 @@ model User {
   surveyResponses      SurveyResponse[]
   withdrawals          Withdrawal[]
   dues                 Due[]
+  accountBooks         AccountBook[]
+  boardFavorites       BoardFavorite[]
 
   @@map("users")
 }
@@ -80,6 +82,7 @@ model Club {
   recruitments Recruitment[]
   dues         Due[]
   accountBooks AccountBook[]
+  boardFavorites BoardFavorite[]
 
   @@map("club")
 }
@@ -97,7 +100,9 @@ model ClubFaq {
 // 누가 어느 동아리에 어떤 역할로 속해 있는지
 model Membership {
   id       Int      @id @default(autoincrement())
-  role     String   @default("MEMBER") // "PRESIDENT"(회장) | "MEMBER"(회원)
+  // PRESIDENT(회장) | VICE_PRESIDENT(부회장) | TREASURER(총무) | PLANNING_HEAD(기획부장)
+  // | PR_HEAD(홍보 부장) | MANAGEMENT_HEAD(관리 부장) | MEMBER(부원)  — 한글 이름은 src/lib/roles.js
+  role     String   @default("MEMBER")
   joinedAt DateTime @default(now()) @map("joined_at")
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId   Int @map("user_id")
@@ -157,16 +162,20 @@ model Recruitment {
   @@map("re")
 }
 
-// 회비 납부 (팀 ERD: 회비_관리)
+// 회비 관리 (팀 ERD: 회비_관리) — 부원 1명의 한 달 회비 = 1줄
 model Due {
-  id     Int      @id @default(autoincrement())
-  paidAt DateTime @default(now()) @map("paid_at") // 납부일시
-  amount Int // 금액
-  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId Int @map("user_id")
-  club   Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  clubId Int @map("club_id")
+  id       Int       @id @default(autoincrement())
+  feeYear  Int       @map("fee_year") // 회비 연도
+  feeMonth Int       @map("fee_month") // 회비 월 (1~12)
+  isPaid   Boolean   @default(true) @map("is_paid") // 납부 여부
+  paidAt   DateTime? @map("paid_at") // 납부일시 (미납이면 비어 있음)
+  amount   Int // 금액
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   Int @map("user_id")
+  club     Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubId   Int @map("club_id")
 
+  @@unique([clubId, userId, feeYear, feeMonth])
   @@map("dues")
 }
 
@@ -179,6 +188,8 @@ model AccountBook {
   proofImg    String? @map("proof_img") // 증빙 이미지 URL
   club        Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
   clubId      Int @map("club_id")
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdById Int?     @map("created_by") // 기록한 사람
 
   @@map("account_books")
 }
@@ -239,13 +250,17 @@ model Comment {
   id          Int      @id @default(autoincrement())
   content     String
   isAnonymous Boolean  @default(false) @map("is_anonymous")
+  isDeleted   Boolean  @default(false) @map("is_deleted") // 답글이 달린 댓글을 지우면 "삭제된 댓글입니다"로 남김
   createdAt   DateTime @default(now()) @map("created_at")
   author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   authorId    Int @map("author_id")
   post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   postId      Int @map("post_id")
+  parent      Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId    Int?     @map("parent_id") // 답글이면 원래 댓글 id
 
-  likes CommentLike[]
+  likes   CommentLike[]
+  replies Comment[]     @relation("CommentReplies")
 
   @@map("comments")
 }
@@ -259,6 +274,20 @@ model CommentLike {
 
   @@unique([userId, commentId])
   @@map("comment_likes")
+}
+
+// 즐겨찾기한 게시판 (동아리 게시판 사이드 메뉴의 ★)
+model BoardFavorite {
+  id        Int      @id @default(autoincrement())
+  boardName String   @map("board_name")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int @map("user_id")
+  club      Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  clubId    Int @map("club_id")
+
+  @@unique([userId, clubId, boardName])
+  @@map("board_favorites")
 }
 
 model PostDraft {
@@ -309,15 +338,20 @@ model NewsLike {
 }
 
 model NewsComment {
-  id        Int      @id @default(autoincrement())
-  content   String
-  createdAt DateTime @default(now()) @map("created_at")
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  authorId  Int @map("author_id")
-  news      NewsPost @relation(fields: [newsId], references: [id], onDelete: Cascade)
-  newsId    Int @map("news_id")
+  id          Int          @id @default(autoincrement())
+  content     String
+  isAnonymous Boolean      @default(false) @map("is_anonymous")
+  isDeleted   Boolean      @default(false) @map("is_deleted")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId    Int @map("author_id")
+  news        NewsPost     @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  newsId      Int @map("news_id")
+  parent      NewsComment? @relation("NewsCommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId    Int?         @map("parent_id")
 
-  likes NewsCommentLike[]
+  likes   NewsCommentLike[]
+  replies NewsComment[]     @relation("NewsCommentReplies")
 
   @@map("news_comments")
 }

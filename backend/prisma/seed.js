@@ -108,7 +108,7 @@ async function main() {
         userId: president.id,
         clubId: c.id,
         role: 'PRESIDENT',
-        joinedAt: c.id === 1 ? new Date('2025-03-15T10:00:00+09:00') : undefined, // 내 동아리 목록에서 HelloWorld가 먼저 오도록
+        joinedAt: c.id === 1 ? new Date('2025-03-15T10:00:00+09:00') : new Date('2026-03-02T10:00:00+09:00'), // 내 동아리 목록에서 HelloWorld가 먼저 오도록
       },
     });
   }
@@ -140,13 +140,15 @@ async function main() {
 
   // ───── 소속 ─────
   console.log('🤝 동아리 회원 연결');
+  const SPRING = new Date('2026-03-03T10:00:00+09:00'); // 1학기 모집으로 들어온 회원 가입일
   await prisma.membership.createMany({
     data: [
       { userId: me.id, clubId: 9, role: 'MEMBER', joinedAt: new Date('2025-12-15T10:00:00+09:00') },
-      { userId: named['박시현'].id, clubId: 1, role: 'MEMBER' },
-      { userId: named['이도현'].id, clubId: 1, role: 'MEMBER' },
-      { userId: named['이수민'].id, clubId: 7, role: 'MEMBER' },
-      { userId: named['박지훈'].id, clubId: 7, role: 'MEMBER' },
+      // HelloWorld 운영진 (직책: src/lib/roles.js)
+      { userId: named['박시현'].id, clubId: 1, role: 'VICE_PRESIDENT', joinedAt: SPRING },
+      { userId: named['이도현'].id, clubId: 1, role: 'TREASURER', joinedAt: SPRING },
+      { userId: named['이수민'].id, clubId: 7, role: 'MEMBER', joinedAt: SPRING },
+      { userId: named['박지훈'].id, clubId: 7, role: 'MEMBER', joinedAt: SPRING },
     ],
   });
   const clubMembers = {}; // clubId → 일반 회원 목록 (좋아요/댓글 작성자로 사용)
@@ -156,7 +158,7 @@ async function main() {
     const offset = (c.id * 11) % fillers.length;
     const picked = Array.from({ length: need }, (_, i) => fillers[(offset + i) % fillers.length]);
     clubMembers[c.id] = picked;
-    await prisma.membership.createMany({ data: picked.map((u) => ({ userId: u.id, clubId: c.id })) });
+    await prisma.membership.createMany({ data: picked.map((u) => ({ userId: u.id, clubId: c.id, joinedAt: SPRING })) });
   }
 
   const likeBy = (users, n) => users.slice(0, Math.min(n, users.length));
@@ -300,11 +302,17 @@ async function main() {
 
   // ───── 회비 / 장부 (HelloWorld) ─────
   console.log('💰 회비 / 장부 생성');
+  // dues 1줄 = 부원 1명의 한 달 회비. 9월: 8명 납부, 10월: 5명 납부, 11월: 3명 납부 (나머지는 회비 관리 화면에서 "미납")
   const payers = [me, named['박시현'], named['이도현'], ...hw.slice(0, 5)];
-  for (const [i, u] of payers.entries()) {
-    await prisma.due.create({
-      data: { clubId: 1, userId: u.id, amount: 20000, paidAt: new Date(`2026-09-0${(i % 7) + 1}T19:00:00+09:00`) },
-    });
+  for (const [month, count] of [[9, 8], [10, 5], [11, 3]]) {
+    for (const [i, u] of payers.slice(0, count).entries()) {
+      await prisma.due.create({
+        data: {
+          clubId: 1, userId: u.id, amount: 20000, feeYear: 2026, feeMonth: month, isPaid: true,
+          paidAt: new Date(`2026-${String(month).padStart(2, '0')}-0${(i % 7) + 1}T19:00:00+09:00`),
+        },
+      });
+    }
   }
   await prisma.accountBook.createMany({
     data: [

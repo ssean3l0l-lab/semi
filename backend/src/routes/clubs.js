@@ -5,6 +5,8 @@ const { ah, HttpError, toId } = require('../lib/http');
 const { asArray, cleanStringArray } = require('../lib/json');
 const { requireAuth, optionalAuth, getMembership, assertClubExists, assertPresident } = require('../middleware/auth');
 const s = require('../lib/serializers');
+const { notify } = require('../lib/notify');
+const { toRoleCode, roleLabel, roleOrder } = require('../lib/roles');
 
 const router = express.Router();
 
@@ -209,32 +211,157 @@ router.delete(
   }),
 );
 
-// GET /api/clubs/:clubId/members — 회원 목록 (회장)
+// ───────── 부원 관리 (ClubMemberManageScreen) ─────────
+
+// 학번 앞 4자리(입학 연도)로 학년 계산 — 3월에 새 학년 시작, 1~4학년
+function gradeFromStudentId(stId) {
+  const entry = Number(String(stId).slice(0, 4));
+  if (!Number.isInteger(entry) || entry < 2000) return '';
+  const now = new Date();
+  const schoolYear = now.getMonth() + 1 >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const grade = Math.min(Math.max(schoolYear - entry + 1, 1), 4);
+  return `${grade}학년`;
+}
+
+// ClubMemberModel 모양 (snake_case + 예전 camelCase 키도 같이)
+function serializeMember(m, me) {
+  return {
+    member_id: m.id,
+    club_id: m.clubId,
+    user_id: m.userId,
+    name: m.user.name,
+    student_id: m.user.stId,
+    department: m.user.department ?? '',
+    grade: gradeFromStudentId(m.user.stId),
+    role: roleLabel(m.role), // 회장 | 부회장 | 총무 | 기획부장 | 홍보 부장 | 관리 부장 | 부원
+    role_code: m.role,
+    is_current_user: m.userId === me,
+    joined_at: m.joinedAt,
+    // 예전 응답 키
+    userId: m.userId,
+    stId: m.user.stId,
+    joinedAt: m.joinedAt,
+  };
+}
+
+async function findMember(clubId, memberId) {
+  const m = await prisma.membership.findFirst({ where: { id: memberId, clubId }, include: { user: true } });
+  if (!m) throw new HttpError(404, '해당 부원을 찾을 수 없습니다.');
+  return m;
+}
+
+// GET /api/clubs/:clubId/members?role=총무&q=김 — 부원 목록 (회장)  직책 순 → 가입 순
 router.get(
   '/:clubId/members',
   requireAuth,
   ah(async (req, res) => {
     const clubId = toId(req.params.clubId, 'clubId');
     await assertPresident(req.user.id, clubId);
-    const members = await prisma.membership.findMany({
-      where: { clubId },
-      include: { user: true },
-      orderBy: [{ role: 'desc' }, { joinedAt: 'asc' }],
-    });
-    res.json(
-      members.map((m) => ({
-        userId: m.userId,
-        stId: m.user.stId,
-        name: m.user.name,
-        department: m.user.department,
-        role: m.role,
-        joinedAt: m.joinedAt,
-      })),
-    );
+    const where = { clubId };
+    if (req.query.role && req.query.role !== '전체') {
+      const code = toRoleCode(req.query.role);
+      if (!code) throw new HttpError(400, '알 수 없는 직책입니다.');
+      where.role = code;
+    }
+    const q = String(req.query.q || '').trim();
+    if (q) where.user = { OR: [{ name: { contains: q } }, { stId: { contains: q } }] };
+
+    const members = await prisma.membership.findMany({ where, include: { user: true }, orderBy: { joinedAt: 'asc' } });
+    members.sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
+    res.json(members.map((m) => serializeMember(m, req.user.id)));
   }),
 );
 
-// PATCH /api/clubs/:clubId/members/:userId — 역할 변경 (회장)  { role: "PRESIDENT" | "MEMBER" }
+// 직책 변경 공통 처리 — 회장으로 바꾸기는 "회장 권한 위임"으로만 가능
+async function changeRole(req, clubId, target) {
+  const code = toRoleCode(req.body.role);
+  if (!code) throw new HttpError(400, '알 수 없는 직책입니다. (회장, 부회장, 총무, 기획부장, 홍보 부장, 관리 부장, 부원)');
+  if (code === 'PRESIDENT' && target.role !== 'PRESIDENT') {
+    throw new HttpError(400, '회장은 "회장 권한 위임"으로만 바꿀 수 있습니다.');
+  }
+  if (target.role === 'PRESIDENT' && code !== 'PRESIDENT') {
+    throw new HttpError(400, '다른 부원에게 먼저 회장 권한을 위임해야 직책을 변경할 수 있습니다.');
+  }
+  const updated = await prisma.membership.update({ where: { id: target.id }, data: { role: code }, include: { user: true } });
+  if (updated.role !== target.role && updated.userId !== req.user.id) {
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true } });
+    await notify(updated.userId, {
+      type: '동아리 활동',
+      title: `<${club.name}> 직책이 변경되었어요`,
+      content: `새 직책: ${roleLabel(updated.role)}`,
+    });
+  }
+  return serializeMember(updated, req.user.id);
+}
+
+// PATCH /api/clubs/:clubId/members/:memberId/role — 직책 변경 (회장)  { role: "총무" }
+router.patch(
+  '/:clubId/members/:memberId/role',
+  requireAuth,
+  ah(async (req, res) => {
+    const clubId = toId(req.params.clubId, 'clubId');
+    await assertPresident(req.user.id, clubId);
+    const target = await findMember(clubId, toId(req.params.memberId, 'memberId'));
+    res.json(await changeRole(req, clubId, target));
+  }),
+);
+
+// POST /api/clubs/:clubId/members/:memberId/transfer-president — 회장 권한 위임 (회장)
+// 한 번의 DB 트랜잭션으로 지금 회장은 '부원', 대상 부원은 '회장'이 됨
+router.post(
+  '/:clubId/members/:memberId/transfer-president',
+  requireAuth,
+  ah(async (req, res) => {
+    const clubId = toId(req.params.clubId, 'clubId');
+    const me = await assertPresident(req.user.id, clubId);
+    const target = await findMember(clubId, toId(req.params.memberId, 'memberId'));
+    if (target.id === me.id) throw new HttpError(400, '이미 회장 권한을 보유하고 있습니다.');
+
+    await prisma.$transaction([
+      prisma.membership.update({ where: { id: me.id }, data: { role: 'MEMBER' } }),
+      prisma.membership.update({ where: { id: target.id }, data: { role: 'PRESIDENT' } }),
+    ]);
+
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true } });
+    await notify(target.userId, {
+      type: '동아리 활동',
+      title: `<${club.name}> 회장 권한을 넘겨받았어요`,
+      content: '이제 동아리 관리 메뉴를 사용할 수 있어요.',
+    });
+
+    const members = await prisma.membership.findMany({ where: { clubId }, include: { user: true }, orderBy: { joinedAt: 'asc' } });
+    members.sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
+    res.json({ ok: true, members: members.map((m) => serializeMember(m, req.user.id)) });
+  }),
+);
+
+// DELETE /api/clubs/:clubId/members/:memberId — 부원 강퇴 (회장)  { reason? }
+router.delete(
+  '/:clubId/members/:memberId',
+  requireAuth,
+  ah(async (req, res) => {
+    const clubId = toId(req.params.clubId, 'clubId');
+    await assertPresident(req.user.id, clubId);
+    const target = await findMember(clubId, toId(req.params.memberId, 'memberId'));
+    if (target.role === 'PRESIDENT') throw new HttpError(400, '회장 본인은 강퇴할 수 없습니다.');
+
+    const reason = String(req.body?.reason || '').trim();
+    await prisma.$transaction([
+      prisma.membership.delete({ where: { id: target.id } }),
+      prisma.withdrawal.create({ data: { userId: target.userId, clubId, reason: `강퇴${reason ? `: ${reason}` : ''}` } }),
+    ]);
+
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true } });
+    await notify(target.userId, {
+      type: '동아리 활동',
+      title: `<${club.name}> 동아리에서 제외되었어요`,
+      content: '궁금한 점은 동아리 회장에게 문의해 주세요.',
+    });
+    res.json({ ok: true, member_id: target.id });
+  }),
+);
+
+// PATCH /api/clubs/:clubId/members/:userId — (예전 방식) user id로 직책 변경 (회장)  { role }
 router.patch(
   '/:clubId/members/:userId',
   requireAuth,
@@ -242,16 +369,12 @@ router.patch(
     const clubId = toId(req.params.clubId, 'clubId');
     const userId = toId(req.params.userId, 'userId');
     await assertPresident(req.user.id, clubId);
-    const role = req.body.role === 'PRESIDENT' ? 'PRESIDENT' : 'MEMBER';
-
-    const target = await getMembership(userId, clubId);
+    const target = await prisma.membership.findUnique({
+      where: { userId_clubId: { userId, clubId } },
+      include: { user: true },
+    });
     if (!target) throw new HttpError(404, '해당 회원이 없습니다.');
-    if (role === 'MEMBER' && target.role === 'PRESIDENT') {
-      const presidents = await prisma.membership.count({ where: { clubId, role: 'PRESIDENT' } });
-      if (presidents <= 1) throw new HttpError(400, '회장이 최소 1명은 있어야 합니다.');
-    }
-    const updated = await prisma.membership.update({ where: { id: target.id }, data: { role } });
-    res.json({ userId, role: updated.role });
+    res.json(await changeRole(req, clubId, target));
   }),
 );
 

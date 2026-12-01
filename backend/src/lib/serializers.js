@@ -5,6 +5,7 @@
 
 const { asArray } = require('./json');
 const { timeAgo, formatDate, formatDateTime, formatShortDate, formatIsoDate } = require('./time');
+const { roleLabel } = require('./roles');
 
 // ───────── 회원 ─────────
 
@@ -56,7 +57,8 @@ function myClub(membership) {
     logo: c.logoUrl,
     description: c.description,
     memberCount: c._count?.memberships ?? 0,
-    role: membership.role, // PRESIDENT | MEMBER
+    role: membership.role, // PRESIDENT | VICE_PRESIDENT | ... | MEMBER (src/lib/roles.js)
+    roleLabel: roleLabel(membership.role), // 회장 | 부회장 | ... | 부원
     isPresident: membership.role === 'PRESIDENT',
     joinedAt: formatDate(membership.joinedAt),
   };
@@ -92,19 +94,28 @@ function attachment(a, index) {
   };
 }
 
-function comment(cm, me) {
+// postAuthorId: 글쓴이 id ("작성자" 표시용)
+function comment(cm, me, postAuthorId) {
+  const deleted = !!cm.isDeleted;
   return {
     commentId: cm.id,
     postId: cm.postId,
-    authorName: cm.isAnonymous ? '익명' : cm.author?.name ?? '알 수 없음',
+    parentCommentId: cm.parentId ?? null, // 답글이면 원래 댓글 id
+    authorName: deleted ? '삭제됨' : cm.isAnonymous ? '익명' : cm.author?.name ?? '알 수 없음',
     isAnonymous: cm.isAnonymous,
-    content: cm.content,
+    isPostAuthor: !deleted && postAuthorId !== undefined && cm.authorId === postAuthorId,
+    content: deleted ? '삭제된 댓글입니다.' : cm.content,
+    isDeleted: deleted,
+    createdAt: cm.createdAt,
     timeAgo: timeAgo(cm.createdAt),
     likeCount: cm._count?.likes ?? 0,
     isLiked: me ? (cm.likes || []).some((l) => l.userId === me) : false,
-    isMine: me ? cm.authorId === me : false,
+    isMine: me && !deleted ? cm.authorId === me : false,
   };
 }
+
+// 공지 종류: pinned(필독, 동아리당 최대 2개) | board(게시판 공지) | none
+const noticeType = (p) => (p.isPinned ? 'pinned' : p.isNotice ? 'board' : 'none');
 
 function post(p, me) {
   return {
@@ -122,11 +133,13 @@ function post(p, me) {
     isLiked: me ? (p.likes || []).some((l) => l.userId === me) : false,
     isNotice: p.isNotice,
     isPinned: p.isPinned,
+    noticeType: noticeType(p),
     isMine: me ? p.authorId === me : false,
     tags: asArray(p.tags),
     attachments: asArray(p.attachments).map(attachment),
-    comments: (p.comments || []).map((cm) => comment(cm, me)),
-    commentCount: p._count?.comments ?? (p.comments || []).length,
+    comments: (p.comments || []).map((cm) => comment(cm, me, p.authorId)),
+    // 삭제 표시된 댓글은 빼고 셈
+    commentCount: p.comments ? p.comments.filter((cm) => !cm.isDeleted).length : p._count?.comments ?? 0,
   };
 }
 
@@ -147,15 +160,29 @@ function postDraft(d) {
 
 // ───────── 동아리 소식 피드 (ClubNewsScreen.savedNewsList 의 Map 모양) ─────────
 
+// 소식 댓글 — 예전 키(user, time, text, likes) + 팀 화면 ClubNewsCommentItem 키
 function newsComment(cm, me) {
+  const deleted = !!cm.isDeleted;
+  const mine = !!me && cm.authorId === me;
+  const name = deleted ? '삭제됨' : cm.isAnonymous ? '익명' : cm.author?.name ?? '알 수 없음';
+  const content = deleted ? '삭제된 댓글입니다.' : cm.content;
+  const likes = cm._count?.likes ?? 0;
   return {
     commentId: cm.id,
-    user: cm.author?.name ?? '알 수 없음',
-    time: timeAgo(cm.createdAt),
-    text: cm.content,
-    likes: cm._count?.likes ?? 0,
+    parentCommentId: cm.parentId ?? null,
+    userId: cm.isAnonymous && !mine ? 0 : cm.authorId, // 익명 댓글은 다른 사람에게 id를 숨김
+    authorName: name,
+    isAnonymous: !!cm.isAnonymous,
+    content,
+    timeAgo: timeAgo(cm.createdAt),
+    likeCount: likes,
     isLiked: me ? (cm.likes || []).some((l) => l.userId === me) : false,
-    isMine: me ? cm.authorId === me : false,
+    isDeleted: deleted,
+    isMine: mine && !deleted,
+    user: name,
+    time: timeAgo(cm.createdAt),
+    text: content,
+    likes,
   };
 }
 

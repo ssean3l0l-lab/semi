@@ -1,0 +1,122 @@
+import 'api_client.dart';
+import 'user_session.dart';
+
+/// 인증코드 확인 결과
+class EmailVerifyResult {
+  /// true: 처음 온 사람 → 가입 정보 입력 화면으로
+  final bool isNewUser;
+
+  /// 가입할 때 서버에 같이 보내는 임시 토큰 (15분 유효)
+  final String? signupToken;
+  final String email;
+
+  const EmailVerifyResult({
+    required this.isNewUser,
+    required this.email,
+    this.signupToken,
+  });
+}
+
+/// 학교 이메일(@g.shingu.ac.kr) 인증코드 로그인
+///
+/// 1) [sendCode] 학교 메일로 6자리 코드 발송
+/// 2) [verifyCode] 코드 확인 → 이미 가입했으면 바로 로그인, 처음이면 가입 단계로
+/// 3) [signup] 학번·이름·학과 입력해서 가입 완료
+class AuthService {
+  AuthService._();
+  static final AuthService instance = AuthService._();
+
+  static const String domain = '@g.shingu.ac.kr';
+
+  final ApiClient _api = ApiClient.instance;
+
+  bool get isLoggedIn => UserSession.isAuthenticated;
+
+  /// "yeseul" 또는 "yeseul@g.shingu.ac.kr" → "yeseul@g.shingu.ac.kr"
+  static String toSchoolEmail(String input) {
+    final trimmed = input.trim().toLowerCase();
+    if (trimmed.contains('@')) return trimmed;
+    return '$trimmed$domain';
+  }
+
+  /// 인증코드 보내기. 반환값: 서버에 메일 설정이 없어서 서버 로그에만 코드가 찍혔는지(개발 모드)
+  Future<bool> sendCode(String email) async {
+    final data = asJsonMap(
+      await _api.post('/api/auth/email/send-code', body: {'email': email}),
+    );
+    return data['devMode'] == true;
+  }
+
+  Future<EmailVerifyResult> verifyCode(String email, String code) async {
+    final data = asJsonMap(
+      await _api.post(
+        '/api/auth/email/verify',
+        body: {'email': email, 'code': code.trim()},
+      ),
+    );
+    if (data['isNewUser'] == true) {
+      return EmailVerifyResult(
+        isNewUser: true,
+        email: email,
+        signupToken: data['signupToken']?.toString(),
+      );
+    }
+    await _applyLogin(data);
+    return EmailVerifyResult(isNewUser: false, email: email);
+  }
+
+  Future<void> signup({
+    required String signupToken,
+    required String studentId,
+    required String name,
+    String? department,
+  }) async {
+    final data = asJsonMap(
+      await _api.post(
+        '/api/auth/email/signup',
+        body: {
+          'signupToken': signupToken,
+          'stId': studentId.trim(),
+          'name': name.trim(),
+          if (department != null && department.trim().isNotEmpty)
+            'department': department.trim(),
+        },
+      ),
+    );
+    await _applyLogin(data);
+  }
+
+  /// 앱 시작 시: 저장된 토큰이 있으면 자동 로그인. 반환값: 로그인 상태인지
+  Future<bool> restoreSession() async {
+    await _api.loadToken();
+    if (!_api.hasToken) return false;
+    try {
+      final data = asJsonMap(await _api.get('/api/auth/me'));
+      UserSession.setAuthenticatedUser(
+        ShinguUserAccount.fromJson(asJsonMap(data['user'])),
+      );
+      return true;
+    } on ApiException catch (_) {
+      // 토큰 만료(401)면 ApiClient가 토큰을 지움. 서버에 못 붙어도 로그인 화면으로
+      return false;
+    } on FormatException catch (_) {
+      await _api.setToken(null);
+      return false;
+    }
+  }
+
+  Future<void> logout() async {
+    await _api.setToken(null);
+    UserSession.clear();
+  }
+
+  Future<void> _applyLogin(Map<String, dynamic> data) async {
+    final token = data['token']?.toString();
+    if (token == null || token.isEmpty) {
+      throw const ApiException(500, '로그인 응답이 올바르지 않아요.');
+    }
+    final account = ShinguUserAccount.fromJson(asJsonMap(data['user']));
+    await _api.setToken(token);
+    UserSession.setAuthenticatedUser(account);
+  }
+}

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/auth_service.dart';
+import '../../services/user_session.dart';
 import 'application_status_screen.dart';
 import 'faq_screen.dart';
 import 'login_screen.dart';
@@ -96,8 +98,9 @@ class _MyPageScreenState extends State {
                       child: SizedBox(
                         height: 48.0,
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             Navigator.pop(dialogContext);
+                            await AuthService.instance.logout();
                             rootNavigator.pushAndRemoveUntil(
                               MaterialPageRoute(
                                 builder: (context) => const LoginScreen(),
@@ -221,22 +224,36 @@ class _MyPageScreenState extends State {
             ],
           ),
           const SizedBox(width: 16.0),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '김신구',
-                  style: TextStyle(
+                  UserSession.currentUser.name,
+                  style: const TextStyle(
                     fontSize: 18.0,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF191919),
                   ),
                 ),
-                SizedBox(height: 4.0),
+                const SizedBox(height: 4.0),
                 Text(
-                  '소프트웨어학과 · 20241234',
-                  style: TextStyle(fontSize: 13.0, color: Color(0xFF757575)),
+                  [
+                    UserSession.currentUser.department,
+                    UserSession.currentUser.studentId,
+                  ].where((v) => v.isNotEmpty).join(' · '),
+                  style: const TextStyle(
+                    fontSize: 13.0,
+                    color: Color(0xFF757575),
+                  ),
+                ),
+                const SizedBox(height: 2.0),
+                Text(
+                  UserSession.currentEmail,
+                  style: const TextStyle(
+                    fontSize: 12.0,
+                    color: Color(0xFF9E9E9E),
+                  ),
                 ),
               ],
             ),

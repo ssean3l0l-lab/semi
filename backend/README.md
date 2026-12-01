@@ -14,17 +14,19 @@ npm run db:seed                          # 초기 데이터 넣기
 npm run dev                              # http://localhost:3000/health → {"ok":true}
 ```
 
+**이메일 로그인 점검**: `node scripts/smoke-email-login.js` (메일은 보내지 않고 가입 → 로그인 흐름 확인)
+
 **새 API 점검**: 서버를 켠 채로 `node scripts/smoke-team-features.js`를 실행하면 부원·회비·장부·게시판 API를 차례로 호출해 보고, 바꾼 데이터는 원래대로 돌려놔요.
 
 DB를 처음 상태로 되돌리고 싶을 때는 `npm run db:reset`을 실행하면 돼요. 테이블을 다시 만들고 seed까지 자동으로 넣어 줘요.
 DB 안을 눈으로 보고 싶으면 `npm run db:studio`를 실행하세요. 브라우저에서 표처럼 볼 수 있어요.
 
-### 테스트 계정
-| 계정 | 학번 | 비밀번호 | 설명 |
-|---|---|---|---|
-| 김신구 | `20241234` | `1234` | HelloWorld 회장, 오프레임 회원. 지원 현황·알림 목업 데이터의 주인 |
-| 관리자 | `000000` | `admin1234` | 동아리 개설 요청 승인 |
-| 그 외 | 아무 학번 | `1234` | seed로 만든 일반 학생/각 동아리 회장 |
+### seed 데이터 계정
+학번+비밀번호 로그인은 없어졌어요. seed 계정은 **그 학번으로 학교 메일 가입을 하면** 내 메일과 연결돼요.
+| 계정 | 학번 | 설명 |
+|---|---|---|
+| 김신구 | `20241234` | HelloWorld 회장, 오프레임 회원. 지원 현황·알림 목업 데이터의 주인 |
+| 관리자 | `000000` | 동아리 개설 요청 승인 (학번이 6자리라 앱 가입 화면으로도 연결 가능) |
 
 ## 폴더 구조
 ```
@@ -67,9 +69,13 @@ Future<ClubList> fetchClubs() async {
 ### 로그인 / 마이 페이지 (login_screen, my_page_screen)
 | | 메서드 | 경로 | 설명 |
 |---|---|---|---|
-| 🔓 | POST | `/api/auth/register` | `{ stId, password, name, department }` → `{ token, user }` |
-| 🔓 | POST | `/api/auth/login` | `{ stId, password }` → `{ token, user }` |
+| 🔓 | POST | `/api/auth/email/send-code` | `{ email }` 학교 메일(@g.shingu.ac.kr)로 6자리 코드 발송 (5분 유효, 1분에 1번, 1시간 5번) |
+| 🔓 | POST | `/api/auth/email/verify` | `{ email, code }` → 가입한 사람 `{ isNewUser:false, token, user }` / 처음 `{ isNewUser:true, signupToken }` |
+| 🔓 | POST | `/api/auth/email/signup` | `{ signupToken, stId, name, department? }` → `{ token, user }` |
 | 🔑 | GET | `/api/auth/me` | 토큰 확인(자동 로그인) |
+
+> 학번+비밀번호 로그인은 없어졌어요. 메일 발송은 `.env`의 `SMTP_USER`(보내는 Gmail)와 `SMTP_PASS`(Gmail 앱 비밀번호)로 하고, 비워 두면 서버 터미널에 인증코드가 찍혀요(개발용).
+> 이메일 없이 만들어진 예전 계정(seed 데이터)은, 그 학번으로 가입하면 학교 메일과 연결돼요.
 | 🔑 | GET | `/api/users/me` | 이름·학과·학번, 내 동아리 수/요약, 지원 현황 건수 |
 | 🔑 | PATCH | `/api/users/me` | `{ name?, department?, profileImg? }` |
 

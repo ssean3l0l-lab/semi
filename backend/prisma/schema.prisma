@@ -20,8 +20,9 @@ datasource db {
 
 model User {
   id           Int      @id @default(autoincrement())
-  stId         String   @unique @map("st_id") // 학번 (로그인 아이디)
-  passwordHash String @map("password_hash")
+  stId         String   @unique @map("st_id") // 학번
+  email        String?  @unique // 학교 구글 메일 (아이디@g.shingu.ac.kr) — 로그인은 이 메일로 받은 인증코드로
+  passwordHash String?  @map("password_hash") // (예전 학번+비밀번호 로그인용, 지금은 사용 안 함)
   name         String
   department   String?
   profileImg   String? @map("profile_img")
@@ -50,6 +51,20 @@ model User {
   boardFavorites       BoardFavorite[]
 
   @@map("users")
+}
+
+// 이메일 인증코드 (로그인/가입할 때 학교 메일로 보낸 6자리 코드)
+model EmailVerification {
+  id        Int       @id @default(autoincrement())
+  email     String
+  codeHash  String    @map("code_hash") // 코드는 그대로 저장하지 않고 해시로 저장
+  expiresAt DateTime  @map("expires_at") // 5분 뒤 만료
+  attempts  Int       @default(0) // 틀린 횟수 (5번 틀리면 이 코드는 사용 불가)
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("email_verifications")
 }
 
 // ───────────────────────── 동아리 ─────────────────────────

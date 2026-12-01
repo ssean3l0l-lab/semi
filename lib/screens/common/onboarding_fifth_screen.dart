@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/app_logo.dart';
 import '../../widgets/page_indicator.dart';
+import 'login_screen.dart';
 
 class OnboardingFifthScreen extends StatelessWidget {
   const OnboardingFifthScreen({super.key});
@@ -56,7 +57,10 @@ class OnboardingFifthScreen extends StatelessWidget {
                 height: 52.0,
                 child: ElevatedButton(
                   onPressed: () {
-                    // TODO: 로그인 화면 이동 연결
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                      (route) => false,
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF9EC644),

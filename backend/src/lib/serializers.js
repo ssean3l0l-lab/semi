@@ -11,6 +11,8 @@ const { roleLabel } = require('./roles');
 
 function user(u) {
   return {
+    user_id: u.id,
+    email: u.email ?? null,
     st_id: u.stId,
     name: u.name,
     department: u.department,

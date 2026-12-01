@@ -1,9 +1,10 @@
 // 팀 화면용 새 API 점검 스크립트
 // 사용법: 서버를 켠 상태(npm run dev)에서  node scripts/smoke-team-features.js  [http://localhost:3000]
-// - 김신구(20241234 / 1234, HelloWorld 회장) 계정으로 로그인해서 새 API를 차례로 호출
+// - 김신구(학번 20241234, HelloWorld 회장) 계정의 토큰을 만들어서 새 API를 차례로 호출
 // - 테스트로 바꾼 데이터(직책, 회장 위임, 강퇴, 회비, 장부, 댓글, 즐겨찾기)는 끝나면 원래대로 돌려놓음
 require('dotenv').config();
 const prisma = require('../src/lib/prisma');
+const { signToken } = require('../src/middleware/auth');
 
 const BASE = (process.argv[2] || process.env.SMOKE_BASE || 'http://localhost:3000').replace(/\/$/, '');
 const CLUB = 1;
@@ -31,10 +32,11 @@ async function call(token, method, path, body) {
   return { status: res.status, data };
 }
 
+// 이메일 인증 없이 점검용 토큰을 바로 만듦 (서버와 같은 JWT_SECRET 사용)
 async function login(stId) {
-  const r = await call(null, 'POST', '/auth/login', { stId, password: '1234' });
-  if (r.status !== 200) throw new Error(`${stId} 로그인 실패: ${r.status} ${JSON.stringify(r.data)}`);
-  return r.data.token;
+  const user = await prisma.user.findUnique({ where: { stId } });
+  if (!user) throw new Error(`${stId} 사용자가 없어요. (npm run db:seed 데이터 필요)`);
+  return signToken(user);
 }
 
 async function main() {

@@ -7,6 +7,8 @@ class ShinguUserAccount {
   final String nickname;
   final String? profileImageUrl;
   final bool isPresident;
+  final String studentId;
+  final String department;
 
   const ShinguUserAccount({
     required this.userId,
@@ -15,6 +17,8 @@ class ShinguUserAccount {
     required this.nickname,
     this.profileImageUrl,
     this.isPresident = false,
+    this.studentId = '',
+    this.department = '',
   });
 
   factory ShinguUserAccount.fromJson(Map<String, dynamic> json) {
@@ -31,6 +35,8 @@ class ShinguUserAccount {
       nickname: (json['nickname'] ?? json['name'] ?? '').toString(),
       profileImageUrl: json['profileImageUrl']?.toString(),
       isPresident: json['isPresident'] == true,
+      studentId: (json['st_id'] ?? json['studentId'] ?? '').toString(),
+      department: (json['department'] ?? '').toString(),
     );
   }
 
@@ -42,6 +48,8 @@ class ShinguUserAccount {
       'nickname': nickname,
       'profileImageUrl': profileImageUrl,
       'isPresident': isPresident,
+      'studentId': studentId,
+      'department': department,
     };
   }
 }
@@ -51,13 +59,19 @@ class UserSession {
 
   static const String allowedDomain = '@g.shingu.ac.kr';
 
-  static ShinguUserAccount _currentUser = const ShinguUserAccount(
+  static const ShinguUserAccount _guest = ShinguUserAccount(
     userId: 1001,
     email: '202512345@g.shingu.ac.kr',
     name: '유현우',
     nickname: '유현우',
     isPresident: false,
   );
+
+  static ShinguUserAccount _currentUser = _guest;
+  static bool _authenticated = false;
+
+  /// 이메일 인증으로 로그인한 상태인지
+  static bool get isAuthenticated => _authenticated;
 
   static bool isValidShinguGoogleEmail(String email) {
     final normalized = email.trim().toLowerCase();
@@ -66,7 +80,9 @@ class UserSession {
   }
 
   static ShinguUserAccount get currentUser {
-    if (AppRole.isPresident && _currentUser.nickname == '유현우') {
+    if (!_authenticated &&
+        AppRole.isPresident &&
+        _currentUser.nickname == '유현우') {
       return const ShinguUserAccount(
         userId: 1000,
         email: 'president@g.shingu.ac.kr',
@@ -82,11 +98,20 @@ class UserSession {
   static String get currentEmail => currentUser.email;
   static String get currentNickname => currentUser.nickname;
 
-  /// 구글 OAuth 로그인 완료 후 백엔드 응답으로 세션 초기화
+  /// 학교 이메일 인증 로그인 완료 후 백엔드 응답으로 세션 초기화
   static void setAuthenticatedUser(ShinguUserAccount account) {
     if (!isValidShinguGoogleEmail(account.email)) {
       throw ArgumentError('학교 전용 구글 계정(@g.shingu.ac.kr)으로만 로그인할 수 있습니다.');
     }
     _currentUser = account;
+    _authenticated = true;
+    // 동아리 회장인 계정이면 회장 UI, 아니면 회원 UI
+    AppRole.isPresident = account.isPresident;
+  }
+
+  /// 로그아웃
+  static void clear() {
+    _currentUser = _guest;
+    _authenticated = false;
   }
 }

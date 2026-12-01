@@ -548,13 +548,12 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
       return;
     }
     // file_picker 13: 정적 메서드, 여러 개 선택이 기본, 결과는 List<PlatformFile>
-    final picked = await FilePicker.pickFiles(withData: true);
+    final picked = await FilePicker.pickFiles();
     if (picked.isEmpty) return;
 
     final files = <({String name, List<int> bytes, String? mimeType})>[];
     for (final f in picked.take(remain)) {
-      final bytes = f.bytes;
-      if (bytes == null) continue;
+      final bytes = await f.readAsBytes(); // 13 버전: 파일 내용은 readAsBytes()로 읽음
       files.add((name: f.name, bytes: bytes, mimeType: null));
     }
     if (files.isEmpty) return;

@@ -24,6 +24,8 @@ if (!process.env.JWT_SECRET) {
 }
 
 const app = express();
+// Nginx 같은 프록시 뒤에서 실행될 때 실제 접속자 IP를 쓰도록 (인증코드 요청 횟수 제한에 필요)
+app.set('trust proxy', 'loopback');
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 

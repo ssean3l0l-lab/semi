@@ -141,7 +141,7 @@ class BoardCommentModel {
       isPostAuthor: json['isPostAuthor'] as bool? ?? false,
       content: json['content']?.toString() ?? '',
       createdAt: rawCreatedAt != null
-          ? DateTime.tryParse(rawCreatedAt) ?? DateTime.now()
+          ? DateTime.tryParse(rawCreatedAt)?.toLocal() ?? DateTime.now()
           : DateTime.now(),
       likeCount: json['likeCount'] as int? ?? 0,
       isLiked: json['isLiked'] as bool? ?? false,
@@ -291,7 +291,7 @@ class BoardPostModel {
       authorName: json['authorName']?.toString() ?? '익명',
       isAnonymous: json['isAnonymous'] as bool? ?? false,
       createdAt: rawCreatedAt != null
-          ? DateTime.tryParse(rawCreatedAt) ?? DateTime.now()
+          ? DateTime.tryParse(rawCreatedAt)?.toLocal() ?? DateTime.now()
           : DateTime.now(),
       viewCount: json['viewCount'] as int? ?? 0,
       likeCount: json['likeCount'] as int? ?? 0,

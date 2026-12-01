@@ -415,7 +415,7 @@ router.post(
       data: {
         clubId,
         authorId: req.user.id,
-        boardCategory: CATEGORIES.includes(req.body.boardCategory) ? req.body.boardCategory : null,
+        boardCategory: normalizeCategory(req.body.boardCategory),
         title: String(req.body.title || '').trim() || '(제목 없음)',
         content: String(req.body.content || ''),
         tags: cleanStringArray(req.body.tags),

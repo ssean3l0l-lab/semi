@@ -145,12 +145,16 @@ router.get(
     res.json(
       apps.map((a) => ({
         applicationId: a.id,
+        clubId: a.clubId,
+        userId: a.userId,
         status: a.status,
         applicant: { stId: a.user.stId, name: a.user.name, department: a.user.department },
         answers: asObject(a.answers),
         noticeTitle: a.noticeTitle,
         noticeDetail: a.noticeDetail,
         appliedDate: formatDate(a.createdAt),
+        appliedAt: a.createdAt.toISOString(), // 팀 화면 ClubApplicationModel 용
+        processedAt: IN_PROGRESS.includes(a.status) ? null : a.updatedAt.toISOString(),
       })),
     );
   }),

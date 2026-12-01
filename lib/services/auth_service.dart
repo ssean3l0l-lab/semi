@@ -1,4 +1,5 @@
 import 'api_client.dart';
+import 'club_repository.dart';
 import 'user_session.dart';
 
 /// 인증코드 확인 결과
@@ -95,6 +96,7 @@ class AuthService {
       UserSession.setAuthenticatedUser(
         ShinguUserAccount.fromJson(asJsonMap(data['user'])),
       );
+      await ClubRepository.instance.bootstrap();
       return true;
     } on ApiException catch (_) {
       // 토큰 만료(401)면 ApiClient가 토큰을 지움. 서버에 못 붙어도 로그인 화면으로
@@ -105,9 +107,18 @@ class AuthService {
     }
   }
 
+  /// 내 정보 다시 받기 (회장 권한 위임 뒤 회장 UI 여부 갱신 등)
+  Future<void> refreshMe() async {
+    final data = asJsonMap(await _api.get('/api/auth/me'));
+    UserSession.setAuthenticatedUser(
+      ShinguUserAccount.fromJson(asJsonMap(data['user'])),
+    );
+  }
+
   Future<void> logout() async {
     await _api.setToken(null);
     UserSession.clear();
+    ClubRepository.instance.clear();
   }
 
   Future<void> _applyLogin(Map<String, dynamic> data) async {
@@ -118,5 +129,6 @@ class AuthService {
     final account = ShinguUserAccount.fromJson(asJsonMap(data['user']));
     await _api.setToken(token);
     UserSession.setAuthenticatedUser(account);
+    await ClubRepository.instance.bootstrap();
   }
 }

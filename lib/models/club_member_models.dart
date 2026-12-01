@@ -77,9 +77,9 @@ class ClubMemberModel {
           json['isCurrentUser'] as bool? ??
           false,
       joinedAt: json['joined_at'] != null
-          ? (DateTime.tryParse(json['joined_at'].toString()) ?? DateTime.now())
+          ? (DateTime.tryParse(json['joined_at'].toString())?.toLocal() ?? DateTime.now())
           : (json['joinedAt'] != null
-                ? (DateTime.tryParse(json['joinedAt'].toString()) ??
+                ? (DateTime.tryParse(json['joinedAt'].toString())?.toLocal() ??
                       DateTime.now())
                 : DateTime.now()),
     );

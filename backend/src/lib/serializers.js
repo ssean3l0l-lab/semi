@@ -127,6 +127,7 @@ function post(p, me) {
     title: p.title,
     content: p.content,
     authorName: p.isAnonymous ? '익명' : p.author?.name ?? '알 수 없음',
+    authorId: p.isAnonymous && p.authorId !== me ? null : p.authorId, // 작성자 프로필용 (익명 글은 숨김)
     isAnonymous: p.isAnonymous,
     timeAgo: timeAgo(p.createdAt),
     createdAt: p.createdAt,
@@ -157,6 +158,7 @@ function postDraft(d) {
     attachments: asArray(d.attachments).map(attachment),
     isPinned: d.isPinned,
     savedAt: formatDateTime(d.savedAt),
+    savedAtIso: d.savedAt.toISOString(),
   };
 }
 
@@ -295,6 +297,7 @@ function applicationInProgress(a) {
     applicationId: a.id,
     clubId: a.clubId,
     clubName: a.club.name,
+    category: a.club.category,
     logo: a.club.logoUrl,
     status: a.status,
     ...applicationSteps(a, a.club.hasInterview),

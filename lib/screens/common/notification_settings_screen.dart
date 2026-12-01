@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_client.dart';
+
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -27,6 +29,48 @@ class _NotificationSettingsScreenState extends State {
       'enabled': false,
     },
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// GET /api/notifications/settings — [{ key, title, subtitle, enabled }]
+  Future<void> _load() async {
+    try {
+      final list = asJsonList(
+        await ApiClient.instance.get('/api/notifications/settings'),
+      );
+      if (!mounted || list.isEmpty) return;
+      setState(() {
+        _settings
+          ..clear()
+          ..addAll(list);
+      });
+    } catch (_) {
+      // 불러오기 실패 시 기본값 그대로 표시
+    }
+  }
+
+  /// PUT /api/notifications/settings — 바꾼 항목만 저장 (실패하면 되돌림)
+  Future<void> _toggle(Map item, bool next) async {
+    setState(() => item['enabled'] = next);
+    final key = item['key']?.toString();
+    if (key == null) return;
+    try {
+      await ApiClient.instance.put(
+        '/api/notifications/settings',
+        body: {key: next},
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => item['enabled'] = !next);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,11 +158,7 @@ class _NotificationSettingsScreenState extends State {
                     ),
                     const SizedBox(width: 12.0),
                     GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          item['enabled'] = !isEnabled;
-                        });
-                      },
+                      onTap: () => _toggle(item, !isEnabled),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
                         width: 48.0,

@@ -538,7 +538,7 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                             ),
                             onSelected: (value) async {
                               if (value == 'manage') {
-                                if (!_effectiveIsPresident) {
+                                if (!_effectiveIsPresident || club['isPresident'] == false) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text('동아리 회장만 접근할 수 있는 화면입니다.'),
@@ -553,7 +553,7 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                                       clubId: clubId,
                                       clubName: clubName,
                                       clubLogo: logo,
-                                      isPresident: _effectiveIsPresident,
+                                      isPresident: club['isPresident'] != false,
                                     ),
                                   ),
                                 );

@@ -547,14 +547,12 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
       _showSnack('첨부는 최대 $_maxAttachments개까지 할 수 있어요.');
       return;
     }
-    final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return;
+    // file_picker 13: 정적 메서드, 여러 개 선택이 기본, 결과는 List<PlatformFile>
+    final picked = await FilePicker.pickFiles(withData: true);
+    if (picked.isEmpty) return;
 
     final files = <({String name, List<int> bytes, String? mimeType})>[];
-    for (final f in result.files.take(remain)) {
+    for (final f in picked.take(remain)) {
       final bytes = f.bytes;
       if (bytes == null) continue;
       files.add((name: f.name, bytes: bytes, mimeType: null));

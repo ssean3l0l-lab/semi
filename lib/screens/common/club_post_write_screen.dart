@@ -1,9 +1,13 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../config/app_role.dart';
 import '../../models/board_post_models.dart';
+import '../../services/api_client.dart';
 import '../../services/board_repository.dart';
 import '../../services/user_session.dart';
+import '../../widgets/app_image.dart';
 
 class ClubPostWriteScreen extends StatefulWidget {
   final int clubId;
@@ -504,32 +508,83 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
     );
   }
 
-  void _addSampleImageAttachment() {
-    setState(() {
-      _attachments.add(
-        BoardAttachmentModel(
-          fileName: 'photo_${_attachments.length + 1}.png',
-          fileUrl: 'assets/images/news1.png',
-          fileSizeBytes: 1540000,
-          mimeType: 'image/png',
-          type: BoardAttachmentType.image,
-        ),
+  static const int _maxAttachments = 10;
+  bool _uploading = false;
+
+  /// 갤러리(폰) / 파일 선택창(웹·PC)에서 사진 고르기 → 서버에 올리고 첨부 목록에 추가
+  Future<void> _pickImages() async {
+    if (_uploading) return;
+    final remain = _maxAttachments - _attachments.length;
+    if (remain <= 0) {
+      _showSnack('첨부는 최대 $_maxAttachments개까지 할 수 있어요.');
+      return;
+    }
+    final List<XFile> picked;
+    try {
+      picked = await ImagePicker().pickMultiImage(
+        imageQuality: 85,
+        maxWidth: 1920,
+        limit: remain > 1 ? remain : null,
       );
-    });
+    } catch (_) {
+      _showSnack('사진을 불러오지 못했어요. 사진 접근 권한을 확인해 주세요.');
+      return;
+    }
+    if (picked.isEmpty) return;
+
+    final files = <({String name, List<int> bytes, String? mimeType})>[];
+    for (final x in picked.take(remain)) {
+      files.add((name: x.name, bytes: await x.readAsBytes(), mimeType: x.mimeType));
+    }
+    await _upload(files);
   }
 
-  void _addSampleFileAttachment() {
-    setState(() {
-      _attachments.add(
-        BoardAttachmentModel(
-          fileName: '첨부문서_${_attachments.length + 1}.pdf',
-          fileUrl: 'https://shingu.club/files/attachment.pdf',
-          fileSizeBytes: 1024000,
-          mimeType: 'application/pdf',
-          type: BoardAttachmentType.file,
-        ),
-      );
-    });
+  /// 파일 선택창에서 문서 고르기 (PDF, 한글, 워드 등)
+  Future<void> _pickFiles() async {
+    if (_uploading) return;
+    final remain = _maxAttachments - _attachments.length;
+    if (remain <= 0) {
+      _showSnack('첨부는 최대 $_maxAttachments개까지 할 수 있어요.');
+      return;
+    }
+    final result = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final files = <({String name, List<int> bytes, String? mimeType})>[];
+    for (final f in result.files.take(remain)) {
+      final bytes = f.bytes;
+      if (bytes == null) continue;
+      files.add((name: f.name, bytes: bytes, mimeType: null));
+    }
+    if (files.isEmpty) return;
+    await _upload(files);
+  }
+
+  Future<void> _upload(
+    List<({String name, List<int> bytes, String? mimeType})> files,
+  ) async {
+    setState(() => _uploading = true);
+    try {
+      final uploaded = await ApiClient.instance.uploadFiles(files);
+      if (!mounted) return;
+      setState(() {
+        _attachments.addAll(uploaded.map(BoardAttachmentModel.fromJson));
+      });
+    } on ApiException catch (e) {
+      _showSnack(e.message);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _showDraftsSheet() {
@@ -968,6 +1023,29 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                         }).toList(),
                       ),
                     ],
+                    if (_uploading) ...[
+                      const SizedBox(height: 16.0),
+                      const Row(
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFF8CC63F),
+                            ),
+                          ),
+                          SizedBox(width: 8.0),
+                          Text(
+                            '사진을 올리는 중...',
+                            style: TextStyle(
+                              fontSize: 13.0,
+                              color: Color(0xFF757575),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (_attachments.isNotEmpty) ...[
                       const SizedBox(height: 16.0),
                       Column(
@@ -989,13 +1067,27 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                             ),
                             child: Row(
                               children: [
-                                Icon(
-                                  item.type == BoardAttachmentType.image
-                                      ? Icons.image_outlined
-                                      : Icons.description_outlined,
-                                  size: 20.0,
-                                  color: const Color(0xFF8CC63F),
-                                ),
+                                if (item.type == BoardAttachmentType.image)
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6.0),
+                                    child: appImage(
+                                      item.fileUrl,
+                                      width: 36.0,
+                                      height: 36.0,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.image_outlined,
+                                        size: 20.0,
+                                        color: Color(0xFF8CC63F),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.description_outlined,
+                                    size: 20.0,
+                                    color: Color(0xFF8CC63F),
+                                  ),
                                 const SizedBox(width: 10.0),
                                 Expanded(
                                   child: Text(
@@ -1051,7 +1143,7 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                         color: Color(0xFF555555),
                         size: 22.0,
                       ),
-                      onPressed: _addSampleImageAttachment,
+                      onPressed: _uploading ? null : _pickImages,
                       tooltip: '사진 첨부',
                     ),
                     IconButton(
@@ -1060,7 +1152,7 @@ class _ClubPostWriteScreenState extends State<ClubPostWriteScreen> {
                         color: Color(0xFF555555),
                         size: 22.0,
                       ),
-                      onPressed: _addSampleFileAttachment,
+                      onPressed: _uploading ? null : _pickFiles,
                       tooltip: '파일 첨부',
                     ),
                     IconButton(

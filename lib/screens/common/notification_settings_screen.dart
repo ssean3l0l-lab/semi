@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../services/api_client.dart';
+import '../../services/notification_settings_store.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -44,30 +44,31 @@ class _NotificationSettingsScreenState extends State {
     },
   ];
 
+  // 미리 받아 둔 설정이 있으면 처음부터 그 값으로 그려서, 값이 바뀌는 모습이 안 보이게 함
+  late bool _loading = NotificationSettingsStore.cached == null;
+
   @override
   void initState() {
     super.initState();
+    _apply(NotificationSettingsStore.cached);
     _load();
   }
 
-  bool _loading = true;
+  void _apply(Map<String, bool>? saved) {
+    if (saved == null) return;
+    for (final item in _settings) {
+      final key = item['key'];
+      if (saved.containsKey(key)) item['enabled'] = saved[key];
+    }
+  }
 
-  /// GET /api/notifications/settings — [{ key, title, subtitle, enabled }]
-  /// 서버에 저장된 내 설정을 받아서 그대로 표시 (다시 들어와도 내가 누른 대로 보임)
+  /// 서버에서 최신 설정을 다시 받아 둠 (다른 기기에서 바꿨을 수도 있으니)
   Future<void> _load() async {
     try {
-      final list = asJsonList(
-        await ApiClient.instance.get('/api/notifications/settings'),
-      );
+      final saved = await NotificationSettingsStore.load();
       if (!mounted) return;
       setState(() {
-        for (final saved in list) {
-          for (final item in _settings) {
-            if (item['key'] == saved['key']) {
-              item['enabled'] = saved['enabled'] == true;
-            }
-          }
-        }
+        _apply(saved);
         _loading = false;
       });
     } catch (e) {
@@ -86,10 +87,7 @@ class _NotificationSettingsScreenState extends State {
     final key = item['key']?.toString();
     if (key == null) return;
     try {
-      await ApiClient.instance.put(
-        '/api/notifications/settings',
-        body: {key: next},
-      );
+      await NotificationSettingsStore.save(key, next);
     } catch (e) {
       if (!mounted) return;
       setState(() => item['enabled'] = !next);
@@ -130,7 +128,12 @@ class _NotificationSettingsScreenState extends State {
           child: Container(color: const Color(0xFFEEEEEE), height: 1.0),
         ),
       ),
-      body: Padding(
+      // 저장된 설정을 아직 못 받았을 때만 잠깐 로딩 표시 (기본값이 보였다가 바뀌지 않게)
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
+            )
+          : Padding(
         padding: const EdgeInsets.all(20.0),
         child: Container(
           decoration: BoxDecoration(

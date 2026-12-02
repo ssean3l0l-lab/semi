@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/club_models.dart';
 import '../screens/common/my_clubs_screen.dart';
 import 'api_client.dart';
+import 'notification_settings_store.dart';
 
 typedef ClubList = List<ClubModel>;
 typedef BoardSummaryList = List<BoardSummaryModel>;
@@ -25,11 +26,14 @@ class ClubRepository extends ChangeNotifier {
       fetchClubs().then((_) {}).catchError((_) {}),
       refreshJoinedClubs().catchError((_) {}),
       fetchMyApplicationStatuses().then((_) {}).catchError((_) {}),
+      // 알림 설정도 미리 받아 둠 (설정 화면을 열자마자 내 설정이 보이게)
+      NotificationSettingsStore.load().then((_) {}).catchError((_) {}),
     ]);
   }
 
   /// 로그아웃 시 내 데이터 비우기
   void clear() {
+    NotificationSettingsStore.clear();
     MyClubsScreen.joinedClubs.clear();
     MyClubsScreen.clubsNotifier.notify();
     _myStatuses = [];
@@ -241,8 +245,10 @@ class ClubRepository extends ChangeNotifier {
         'status_text': a['statusText'] ?? '',
         'steps': a['steps'] ?? const [],
         'current_step': a['currentStep'] ?? 0,
-        'notice_title': a['noticeTitle'] ?? '',
-        'notice_detail': a['noticeDetail'] ?? '',
+        // 동아리가 따로 남긴 안내가 없으면 단계에 맞는 기본 안내 문구
+        'notice_title': _filled(a['noticeTitle']) ?? _defaultNotice(a['status']).$1,
+        'notice_detail':
+            _filled(a['noticeDetail']) ?? _defaultNotice(a['status']).$2,
         'applied_date': a['appliedDate'] ?? '',
       }),
     );
@@ -261,6 +267,33 @@ class ClubRepository extends ChangeNotifier {
     _myStatuses = [...active, ...past];
     notifyListeners();
     return List.of(_myStatuses);
+  }
+
+  static String? _filled(dynamic v) {
+    final text = v?.toString().trim() ?? '';
+    return text.isEmpty ? null : text;
+  }
+
+  /// 지원 단계별 기본 안내 (제목, 설명)
+  static (String, String) _defaultNotice(dynamic status) {
+    return switch (status?.toString()) {
+      'INTERVIEW' => (
+        '면접을 기다리고 있어요',
+        '서류 심사를 통과했어요! 면접 일정은 동아리에서 따로 안내해 드려요.',
+      ),
+      'ACCEPTED' => (
+        '최종 합격되었어요! 축하합니다 🎉',
+        '이제 동아리 회원이에요. 내 동아리에서 확인해 보세요.',
+      ),
+      'REJECTED' => (
+        '아쉽지만 이번에는 함께하지 못하게 되었어요',
+        '다음 모집 때 다시 도전해 주세요.',
+      ),
+      _ => (
+        '서류 합격을 기다리고 있어요',
+        '동아리에서 지원서를 검토하고 있어요. 결과가 나오면 알림으로 알려드릴게요.',
+      ),
+    };
   }
 
   /// 마지막으로 불러온 내 지원 현황 (마이 페이지 건수 표시용)

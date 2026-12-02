@@ -23,7 +23,13 @@ class BannerDetailScreen extends StatelessWidget {
   });
 
   void _share(BuildContext context) {
-    ShareService.share(context, title: title, url: shareUrl);
+    ShareService.share(
+      context,
+      title: title,
+      message: '[신구대 동아리] $title · $date',
+      url: shareUrl,
+      imagePath: bannerImage,
+    );
   }
 
   @override

@@ -43,6 +43,11 @@ if (fs.existsSync(path.join(WEB_DIR, 'index.html'))) {
 // 서버가 살아있는지 확인용
 app.get('/health', (req, res) => res.json({ ok: true }));
 
+// 앱에서 쓰는 공개 설정 (카카오 JavaScript 키는 원래 웹페이지에 공개되는 값)
+app.get('/api/config', (req, res) =>
+  res.json({ kakaoJsKey: process.env.KAKAO_JS_KEY || '' }),
+);
+
 // ───── API ─────
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);

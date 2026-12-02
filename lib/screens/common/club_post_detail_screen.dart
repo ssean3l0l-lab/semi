@@ -7,6 +7,7 @@ import '../../services/user_session.dart';
 import 'club_post_write_screen.dart';
 import '../../widgets/app_image.dart';
 import '../../services/share_service.dart';
+import '../../services/club_repository.dart';
 
 class ClubPostDetailScreen extends StatefulWidget {
   final int clubId;
@@ -421,6 +422,7 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
       context,
       title: _post.title,
       message: '[${widget.clubName}] ${_post.title}',
+      imagePath: ClubRepository.instance.findClubByName(widget.clubName)?.logoUrl,
       url: ShareService.link({
         'share': 'post',
         'club': '${widget.clubId}',

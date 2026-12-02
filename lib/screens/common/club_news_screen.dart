@@ -297,6 +297,9 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
       context,
       title: '${widget.clubName} 소식',
       message: '[${widget.clubName} 소식] $preview',
+      imagePath: (post['image'] is List && (post['image'] as List).isNotEmpty)
+          ? (post['image'] as List).first.toString()
+          : widget.clubLogo,
       url: ShareService.link({
         'share': 'news',
         'club': '$clubId',

@@ -340,9 +340,7 @@ class _LoginScreenState extends State<LoginScreen> {
           '비밀번호',
           suffix: IconButton(
             icon: Icon(
-              _obscure
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
+              _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
               color: const Color(0xFF9E9E9E),
             ),
             onPressed: () => setState(() => _obscure = !_obscure),
@@ -357,9 +355,7 @@ class _LoginScreenState extends State<LoginScreen> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           TextButton(
-            onPressed: _loading
-                ? null
-                : () => _switchMode(_LoginMode.signupCode),
+            onPressed: _loading ? null : () => _switchMode(_LoginMode.signupCode),
             child: const Text(
               '처음이에요 (학교 메일 인증)',
               style: TextStyle(color: _green, fontWeight: FontWeight.w600),
@@ -367,9 +363,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const Text('|', style: TextStyle(color: Color(0xFFE0E0E0))),
           TextButton(
-            onPressed: _loading
-                ? null
-                : () => _switchMode(_LoginMode.resetCode),
+            onPressed: _loading ? null : () => _switchMode(_LoginMode.resetCode),
             child: const Text(
               '비밀번호 찾기',
               style: TextStyle(color: Color(0xFF757575)),
@@ -490,7 +484,10 @@ class _LoginScreenState extends State<LoginScreen> {
         '처음 오셨군요!',
         '학교 메일로 인증코드를 보내드려요. 인증은 처음 한 번만 하면 돼요.',
       ),
-      _LoginMode.resetCode => ('비밀번호 찾기', '학교 메일 인증 후 새 비밀번호를 만들 수 있어요.'),
+      _LoginMode.resetCode => (
+        '비밀번호 찾기',
+        '학교 메일 인증 후 새 비밀번호를 만들 수 있어요.',
+      ),
     };
 
     return Scaffold(

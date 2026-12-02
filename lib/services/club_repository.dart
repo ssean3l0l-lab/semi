@@ -42,6 +42,7 @@ class ClubRecommendationItem {
   });
 }
 
+/// 동아리 / 내 동아리 / 지원서 데이터 (백엔드 API 연결)
 class ClubRepository extends ChangeNotifier {
   ClubRepository._();
   static final ClubRepository instance = ClubRepository._();
@@ -220,7 +221,6 @@ class ClubRepository extends ChangeNotifier {
             hasPrimaryInterestMatch = true;
             matchedKeywords.add('학술');
           } else if (club.clubId == 8) {
-            // 독서삼도(인문·독서 토론) 보조 가산점
             score += 25;
             matchedKeywords.add('학술');
           }
@@ -248,7 +248,6 @@ class ClubRepository extends ChangeNotifier {
             hasPrimaryInterestMatch = true;
             matchedKeywords.add('음악');
           } else if (club.clubId == 7) {
-            // 디포스(댄스·공연) 보조 가산점
             score += 35;
             hasPrimaryInterestMatch = true;
             matchedKeywords.add('음악');
@@ -386,6 +385,7 @@ class ClubRepository extends ChangeNotifier {
     );
   }
 
+  /// GET /api/clubs
   Future<ClubList> fetchClubs() async {
     final list = asJsonList(await _api.get('/api/clubs'))
         .map(ClubModel.fromJson)

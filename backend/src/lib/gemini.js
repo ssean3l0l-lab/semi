@@ -1,5 +1,6 @@
 // Gemini로 영수증 사진 읽기
 // .env 의 GEMINI_API_KEY (Google AI Studio에서 발급) 필요. 모델은 GEMINI_MODEL 로 바꿀 수 있음
+// 모델이 붐비면(503) 한 번 더 시도하고, 그래도 안 되면 다른 모델로 자동 전환
 const { HttpError } = require('./http');
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -30,36 +31,70 @@ function isGeminiConfigured() {
   return !!process.env.GEMINI_API_KEY;
 }
 
+// 쓸 모델 순서: .env 의 GEMINI_MODEL → 기본 모델 → 가벼운 모델
+// (한 모델이 붐비거나(503) 없어졌으면(404) 다음 모델로 자동으로 넘어감)
+function modelList() {
+  const list = [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
+  return [...new Set(list.filter(Boolean))];
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function callModel(model, body) {
+  const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { res, data };
+}
+
 // base64 사진 → { transaction_date, amount, store_name, items, title }
 async function scanReceipt({ base64, mimeType }) {
   if (!isGeminiConfigured()) {
     throw new HttpError(503, '영수증 AI가 아직 설정되지 않았어요. (서버 .env에 GEMINI_API_KEY 필요)');
   }
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+  const body = {
+    contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: base64 } }, { text: PROMPT }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 },
+  };
 
-  let res;
-  try {
-    res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: base64 } }, { text: PROMPT }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-  } catch (e) {
-    console.error('Gemini 요청 실패:', e.message);
-    throw new HttpError(502, '영수증 AI에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
-  }
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error('Gemini 오류:', res.status, JSON.stringify(data).slice(0, 500));
-    if (res.status === 400 && /API key/i.test(data?.error?.message || '')) {
-      throw new HttpError(503, 'Gemini API 키가 올바르지 않아요. 서버 설정을 확인해 주세요.');
+  let data = null;
+  let lastStatus = 0;
+  outer: for (const model of modelList()) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let result;
+      try {
+        result = await callModel(model, body);
+      } catch (e) {
+        console.error(`Gemini 요청 실패 (${model}):`, e.message);
+        lastStatus = 0;
+        continue;
+      }
+      const { res } = result;
+      if (res.ok) {
+        data = result.data;
+        break outer;
+      }
+      lastStatus = res.status;
+      console.error(`Gemini 오류 (${model}):`, res.status, JSON.stringify(result.data).slice(0, 300));
+      if (res.status === 400 && /API key/i.test(result.data?.error?.message || '')) {
+        throw new HttpError(503, 'Gemini API 키가 올바르지 않아요. 서버 설정을 확인해 주세요.');
+      }
+      if (res.status === 404) break; // 이 모델은 없음 → 다음 모델
+      if ([429, 500, 503].includes(res.status)) {
+        if (attempt === 0) await sleep(1500); // 잠깐 쉬고 한 번 더
+        continue;
+      }
+      break; // 그 밖의 오류 → 다음 모델
     }
-    if (res.status === 429) throw new HttpError(429, '영수증 AI 사용량이 많아요. 잠시 후 다시 시도해 주세요.');
+  }
+  if (!data) {
+    if (lastStatus === 503 || lastStatus === 429) {
+      throw new HttpError(503, '영수증 AI가 지금 너무 바빠요. 1~2분 뒤에 다시 시도해 주세요.');
+    }
     throw new HttpError(502, '영수증을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
 

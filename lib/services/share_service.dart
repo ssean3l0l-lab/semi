@@ -85,9 +85,19 @@ class ShareService {
     );
   }
 
-  static Future<void> _copy(BuildContext context, String value, String msg) async {
-    await Clipboard.setData(ClipboardData(text: value));
+  static Future<void> _copy(
+    BuildContext context,
+    String value,
+    String msg,
+  ) async {
+    var copied = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: value));
+    } catch (_) {
+      copied = false; // 브라우저가 복사를 막은 경우 → 링크를 직접 보여 줌
+    }
     if (!context.mounted) return;
+    if (!copied) msg = '복사가 안 돼서 링크를 보여 드려요: $value';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(

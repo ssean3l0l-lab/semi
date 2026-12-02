@@ -67,21 +67,34 @@ async function main() {
   r = await call(null, 'POST', '/auth/email/verify', { email: EMAIL, code: '123456' });
   check('같은 코드는 두 번 못 씀', r.status === 400);
 
-  r = await call(null, 'POST', '/auth/email/signup', { signupToken, stId: 'abc', name: '점검' });
+  r = await call(null, 'POST', '/auth/email/signup', { signupToken, stId: ST_ID, name: '점검용', password: 'short' });
+  check('비밀번호 규칙 검사(8자 이상, 영문+숫자)', r.status === 400, r.data?.message);
+  r = await call(null, 'POST', '/auth/email/signup', { signupToken, stId: 'abc', name: '점검', password: 'test1234' });
   check('학번 형식 검사', r.status === 400, r.data?.message);
-  r = await call(null, 'POST', '/auth/email/signup', { signupToken: 'bad', stId: ST_ID, name: '점검용' });
+  r = await call(null, 'POST', '/auth/email/signup', { signupToken: 'bad', stId: ST_ID, name: '점검용', password: 'test1234' });
   check('가짜 가입 토큰은 거절', r.status === 401);
-  r = await call(null, 'POST', '/auth/email/signup', { signupToken, stId: ST_ID, name: '점검용', department: '소프트웨어과' });
-  check('가입 완료 + 로그인 토큰', r.status === 201 && !!r.data.token && r.data.user.email === EMAIL && r.data.user.st_id === ST_ID);
+  r = await call(null, 'POST', '/auth/email/signup', { signupToken, stId: ST_ID, name: '점검용', department: '소프트웨어과', password: 'test1234' });
+  check('가입 완료 + 로그인 토큰', r.status === 201 && !!r.data.token && r.data.user.email === EMAIL && r.data.user.st_id === ST_ID && r.data.user.hasPassword === true);
   const token = r.data?.token;
 
   r = await call(token, 'GET', '/auth/me');
   check('토큰으로 내 정보 확인', r.status === 200 && r.data.user.email === EMAIL && r.data.user.isPresident === false);
 
+  r = await call(null, 'POST', '/auth/email/login', { email: EMAIL, password: 'test1234' });
+  check('다음부터는 비밀번호로 바로 로그인 (인증코드 없음)', r.status === 200 && !!r.data.token);
+  r = await call(null, 'POST', '/auth/email/login', { email: EMAIL, password: 'wrong999' });
+  check('틀린 비밀번호는 거절', r.status === 401, r.data?.message);
+  r = await call(null, 'POST', '/auth/email/login', { email: 'nobody123@g.shingu.ac.kr', password: 'test1234' });
+  check('가입 안 한 메일은 안내', r.status === 404, r.data?.message);
+  r = await call(token, 'PUT', '/auth/password', { password: 'newpass99' });
+  check('비밀번호 변경', r.status === 200);
+  r = await call(null, 'POST', '/auth/email/login', { email: EMAIL, password: 'newpass99' });
+  check('새 비밀번호로 로그인', r.status === 200);
+
   await prisma.emailVerification.updateMany({ where: { email: EMAIL }, data: { createdAt: new Date(Date.now() - 120000) } });
   await plantCode(EMAIL, '654321');
   r = await call(null, 'POST', '/auth/email/verify', { email: EMAIL, code: '654321' });
-  check('두 번째부터는 코드만 맞으면 바로 로그인', r.status === 200 && r.data.isNewUser === false && !!r.data.token);
+  check('비밀번호 찾기: 인증코드로도 로그인 가능', r.status === 200 && r.data.isNewUser === false && !!r.data.token);
 
   await plantCode(EMAIL, '111111');
   for (let i = 0; i < 5; i += 1) await call(null, 'POST', '/auth/email/verify', { email: EMAIL, code: '222222' });

@@ -10,20 +10,34 @@ class NotificationSettingsScreen extends StatefulWidget {
 }
 
 class _NotificationSettingsScreenState extends State {
+  // key: 서버에 저장할 때 쓰는 이름 (불러오기 전에 눌러도 저장되도록 기본값에도 넣어 둠)
   final List _settings = [
-    {'title': '지원 결과 알림', 'subtitle': '서류 심사 및 면접 결과 발표 알림', 'enabled': true},
     {
+      'key': 'applicationResult',
+      'title': '지원 결과 알림',
+      'subtitle': '서류 심사 및 면접 결과 발표 알림',
+      'enabled': true,
+    },
+    {
+      'key': 'schedule',
       'title': '스케줄 알림',
       'subtitle': '다가오는 면접 일정 및 서류 제출 마감 기한',
       'enabled': false,
     },
-    {'title': '동아리 활동 알림', 'subtitle': '내 동아리의 중요 일정 및 공지 사항', 'enabled': true},
     {
+      'key': 'clubActivity',
+      'title': '동아리 활동 알림',
+      'subtitle': '내 동아리의 중요 일정 및 공지 사항',
+      'enabled': true,
+    },
+    {
+      'key': 'newFeed',
       'title': '새 피드 알림',
       'subtitle': '내 동아리 소식에 새로운 피드가 올라왔을 때',
       'enabled': false,
     },
     {
+      'key': 'marketing',
       'title': '마케팅 및 이벤트 알림',
       'subtitle': '새로운 동아리 추천 및 이벤트 알림',
       'enabled': false,
@@ -36,25 +50,38 @@ class _NotificationSettingsScreenState extends State {
     _load();
   }
 
+  bool _loading = true;
+
   /// GET /api/notifications/settings — [{ key, title, subtitle, enabled }]
+  /// 서버에 저장된 내 설정을 받아서 그대로 표시 (다시 들어와도 내가 누른 대로 보임)
   Future<void> _load() async {
     try {
       final list = asJsonList(
         await ApiClient.instance.get('/api/notifications/settings'),
       );
-      if (!mounted || list.isEmpty) return;
+      if (!mounted) return;
       setState(() {
-        _settings
-          ..clear()
-          ..addAll(list);
+        for (final saved in list) {
+          for (final item in _settings) {
+            if (item['key'] == saved['key']) {
+              item['enabled'] = saved['enabled'] == true;
+            }
+          }
+        }
+        _loading = false;
       });
-    } catch (_) {
-      // 불러오기 실패 시 기본값 그대로 표시
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('알림 설정을 불러오지 못했어요: $e')),
+      );
     }
   }
 
   /// PUT /api/notifications/settings — 바꾼 항목만 저장 (실패하면 되돌림)
   Future<void> _toggle(Map item, bool next) async {
+    if (_loading) return; // 저장된 설정을 받기 전에는 바꾸지 않음
     setState(() => item['enabled'] = next);
     final key = item['key']?.toString();
     if (key == null) return;

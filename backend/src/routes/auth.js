@@ -1,15 +1,21 @@
-// 로그인 / 회원가입 — 학교 구글 메일(아이디@g.shingu.ac.kr)로 받은 6자리 인증코드로만 로그인
+// 로그인 / 회원가입 — 학교 구글 메일(아이디@g.shingu.ac.kr)만 사용
 //
+// [처음 가입] 이메일 인증은 처음 한 번만
 // 1) POST /api/auth/email/send-code  { email }          → 학교 메일로 인증코드 발송 (5분 유효)
-// 2) POST /api/auth/email/verify     { email, code }    → 이미 가입한 사람: 로그인 토큰
-//                                                          처음인 사람: 가입용 토큰(signupToken, 15분)
-// 3) POST /api/auth/email/signup     { signupToken, stId, name, department } → 가입 완료 + 로그인 토큰
+// 2) POST /api/auth/email/verify     { email, code }    → 처음인 사람: 가입용 토큰(signupToken, 15분)
+// 3) POST /api/auth/email/signup     { signupToken, stId, name, department, password } → 가입 완료 + 로그인 토큰
+//
+// [다음부터] POST /api/auth/email/login { email, password } → 로그인 토큰 (인증코드 없이)
+//
+// [비밀번호를 잊었을 때 / 비밀번호 없이 가입한 예전 계정]
+// send-code → verify(가입한 사람이면 바로 로그인 토큰) → PUT /api/auth/password { password } 로 새 비밀번호 설정
 const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const prisma = require('../lib/prisma');
 const { ah, HttpError, requireFields } = require('../lib/http');
 const { sendMail } = require('../lib/mailer');
+const { hashPassword, verifyPassword } = require('../lib/password');
 const { signToken, requireAuth } = require('../middleware/auth');
 const s = require('../lib/serializers');
 
@@ -18,7 +24,14 @@ const router = express.Router();
 // 로그인 응답의 user — 팀 화면 ShinguUserAccount.fromJson 키(userId, email, name, nickname, isPresident)도 같이
 async function userPayload(u) {
   const presidentCount = await prisma.membership.count({ where: { userId: u.id, role: 'PRESIDENT' } });
-  return { ...s.user(u), userId: u.id, nickname: u.name, profileImageUrl: u.profileImg, isPresident: presidentCount > 0 };
+  return {
+    ...s.user(u),
+    userId: u.id,
+    nickname: u.name,
+    profileImageUrl: u.profileImg,
+    isPresident: presidentCount > 0,
+    hasPassword: !!u.passwordHash, // false면 앱에서 비밀번호 설정 화면을 띄움
+  };
 }
 
 const DOMAIN = 'g.shingu.ac.kr';
@@ -39,6 +52,24 @@ function normalizeEmail(value) {
 
 const hashCode = (email, code) =>
   crypto.createHash('sha256').update(`${email}:${code}:${process.env.JWT_SECRET}`).digest('hex');
+
+// 비밀번호 규칙: 8~64자, 영문과 숫자 모두 포함
+function checkPassword(value) {
+  const pw = String(value ?? '');
+  if (pw.length < 8 || pw.length > 64) throw new HttpError(400, '비밀번호는 8~64자로 입력해 주세요.');
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new HttpError(400, '비밀번호에 영문과 숫자를 모두 넣어 주세요.');
+  return pw;
+}
+
+// 비밀번호 틀린 횟수 (메일별, 15분 동안 10번 틀리면 잠시 막음)
+const loginFails = new Map();
+function checkLoginLimit(email) {
+  const now = Date.now();
+  const fails = (loginFails.get(email) || []).filter((t) => now - t < 15 * 60 * 1000);
+  loginFails.set(email, fails);
+  if (fails.length >= 10) throw new HttpError(429, '비밀번호를 너무 많이 틀렸어요. 15분 후에 다시 시도하거나 "비밀번호 찾기"를 이용해 주세요.');
+  return fails;
+}
 
 // IP별 발송 횟수 (서버 메모리에 1시간 동안만 기억)
 const ipHits = new Map();
@@ -134,7 +165,8 @@ router.post(
 router.post(
   '/email/signup',
   ah(async (req, res) => {
-    requireFields(req.body, ['signupToken', 'stId', 'name']);
+    requireFields(req.body, ['signupToken', 'stId', 'name', 'password']);
+    const password = checkPassword(req.body.password);
     let payload;
     try {
       payload = jwt.verify(String(req.body.signupToken), process.env.JWT_SECRET);
@@ -159,13 +191,50 @@ router.post(
       throw new HttpError(409, '이미 다른 이메일로 가입된 학번이에요.');
     } else if (sameStId) {
       // 이메일 로그인 도입 전에 만들어진 계정(메일 없음) → 이 학교 메일과 연결
-      user = await prisma.user.update({ where: { id: sameStId.id }, data: { email, name, department } });
+      user = await prisma.user.update({
+        where: { id: sameStId.id },
+        data: { email, name, department, passwordHash: hashPassword(password) },
+      });
     } else {
       user = await prisma.user.create({
-        data: { stId, email, name, department, notificationSetting: { create: {} } },
+        data: { stId, email, name, department, passwordHash: hashPassword(password), notificationSetting: { create: {} } },
       });
     }
     res.status(201).json({ token: signToken(user), user: await userPayload(user) });
+  }),
+);
+
+// POST /api/auth/email/login  { email, password } — 가입한 사람은 인증코드 없이 로그인
+router.post(
+  '/email/login',
+  ah(async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = String(req.body?.password ?? '');
+    if (!password) throw new HttpError(400, '비밀번호를 입력해 주세요.');
+    const fails = checkLoginLimit(email);
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) throw new HttpError(404, '가입하지 않은 이메일이에요. "처음이에요"를 눌러 학교 메일 인증부터 해 주세요.');
+    if (!user.passwordHash) {
+      throw new HttpError(409, '아직 비밀번호가 없는 계정이에요. "비밀번호 찾기"로 메일 인증 후 비밀번호를 만들어 주세요.');
+    }
+    if (!verifyPassword(password, user.passwordHash)) {
+      fails.push(Date.now());
+      throw new HttpError(401, '이메일 또는 비밀번호가 맞지 않아요.');
+    }
+    loginFails.delete(email);
+    res.json({ token: signToken(user), user: await userPayload(user) });
+  }),
+);
+
+// PUT /api/auth/password  { password } — 비밀번호 설정/변경 (로그인한 상태에서)
+router.put(
+  '/password',
+  requireAuth,
+  ah(async (req, res) => {
+    const password = checkPassword(req.body?.password);
+    const user = await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: hashPassword(password) } });
+    res.json({ ok: true, user: await userPayload(user) });
   }),
 );
 

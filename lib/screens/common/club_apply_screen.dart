@@ -90,10 +90,22 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
       _isSubmitting = true;
     });
 
+    // 지원할 동아리 번호 (넘겨받지 못했으면 이름으로 찾기 — 다른 동아리로 잘못 지원되지 않게)
+    final clubId =
+        widget.clubId ??
+        ClubRepository.instance.findClubByName(widget.clubName)?.clubId;
+    if (clubId == null) {
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('동아리 정보를 찾지 못했어요. 다시 시도해 주세요.')),
+      );
+      return;
+    }
+
     final me = UserSession.currentUser;
     final newApplication = ClubApplicationModel(
       applicationId: 0,
-      clubId: widget.clubId ?? 1,
+      clubId: clubId,
       userId: me.userId,
       studentId: me.studentId,
       applicantName: me.name,

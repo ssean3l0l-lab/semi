@@ -608,6 +608,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                             context,
                             MaterialPageRoute(
                               builder: (context) => ClubApplyScreen(
+                                clubId: currentClub.clubId,
                                 clubName: currentClub.clubName,
                                 clubLogo: currentClub.logoUrl,
                               ),

@@ -11,18 +11,22 @@ class EmailVerifyResult {
   final String? signupToken;
   final String email;
 
+  /// 이미 가입했는데 비밀번호가 없는 계정 (예전 계정) → 비밀번호 설정 화면으로
+  final bool hasPassword;
+
   const EmailVerifyResult({
     required this.isNewUser,
     required this.email,
     this.signupToken,
+    this.hasPassword = true,
   });
 }
 
-/// 학교 이메일(@g.shingu.ac.kr) 인증코드 로그인
+/// 학교 이메일(@g.shingu.ac.kr) 로그인
 ///
-/// 1) [sendCode] 학교 메일로 6자리 코드 발송
-/// 2) [verifyCode] 코드 확인 → 이미 가입했으면 바로 로그인, 처음이면 가입 단계로
-/// 3) [signup] 학번·이름·학과 입력해서 가입 완료
+/// - 처음 한 번만 메일 인증: [sendCode] → [verifyCode] → [signup] (비밀번호도 이때 만듦)
+/// - 다음부터: [loginWithPassword] (인증코드 없이)
+/// - 비밀번호를 잊으면: [sendCode] → [verifyCode] → [setPassword]
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
@@ -63,13 +67,44 @@ class AuthService {
       );
     }
     await _applyLogin(data);
-    return EmailVerifyResult(isNewUser: false, email: email);
+    final user = asJsonMap(data['user']);
+    return EmailVerifyResult(
+      isNewUser: false,
+      email: email,
+      hasPassword: user['hasPassword'] != false,
+    );
+  }
+
+  /// 이메일 + 비밀번호 로그인 (가입한 사람은 인증코드 없이)
+  Future<void> loginWithPassword(String email, String password) async {
+    final data = asJsonMap(
+      await _api.post(
+        '/api/auth/email/login',
+        body: {'email': email, 'password': password},
+      ),
+    );
+    await _applyLogin(data);
+  }
+
+  /// 비밀번호 설정/변경 (로그인한 상태에서)
+  Future<void> setPassword(String password) async {
+    await _api.put('/api/auth/password', body: {'password': password});
+  }
+
+  /// 비밀번호 규칙 (서버와 같음): 8~64자, 영문과 숫자 모두
+  static String? validatePassword(String pw) {
+    if (pw.length < 8 || pw.length > 64) return '비밀번호는 8~64자로 입력해 주세요.';
+    if (!RegExp(r'[A-Za-z]').hasMatch(pw) || !RegExp(r'\d').hasMatch(pw)) {
+      return '비밀번호에 영문과 숫자를 모두 넣어 주세요.';
+    }
+    return null;
   }
 
   Future<void> signup({
     required String signupToken,
     required String studentId,
     required String name,
+    required String password,
     String? department,
   }) async {
     final data = asJsonMap(
@@ -79,6 +114,7 @@ class AuthService {
           'signupToken': signupToken,
           'stId': studentId.trim(),
           'name': name.trim(),
+          'password': password,
           if (department != null && department.trim().isNotEmpty)
             'department': department.trim(),
         },

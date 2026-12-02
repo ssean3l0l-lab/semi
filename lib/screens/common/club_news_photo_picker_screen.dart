@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'club_news_write_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubNewsPhotoPickerScreen extends StatefulWidget {
   final String clubName;
@@ -114,7 +115,7 @@ class _ClubNewsPhotoPickerScreenState extends State {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8.0),
-                        child: Image.asset(
+                        child: appImage(
                           imgPath,
                           width: 74.0,
                           height: 74.0,
@@ -190,7 +191,7 @@ class _ClubNewsPhotoPickerScreenState extends State {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.asset(
+                      appImage(
                         imgPath,
                         fit: BoxFit.cover,
                         errorBuilder: (c, e, s) =>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/club_repository.dart';
 import 'club_board_screen.dart';
 import 'my_clubs_screen.dart';
+import '../../widgets/app_image.dart';
 
 class BoardScreen extends StatefulWidget {
   const BoardScreen({super.key});
@@ -63,7 +64,7 @@ class _BoardScreenState extends State<BoardScreen> {
         errorBuilder: (_, _, _) => fallback,
       );
     }
-    return Image.asset(
+    return appImage(
       path,
       width: 44.0,
       height: 44.0,

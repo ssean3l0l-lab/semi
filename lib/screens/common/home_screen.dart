@@ -10,6 +10,7 @@ import 'club_create_request_screen.dart';
 import 'club_detail_screen.dart';
 import 'my_clubs_screen.dart';
 import 'survey_screen.dart';
+import '../../widgets/app_image.dart';
 
 typedef HomeDataMap = Map<String, dynamic>;
 
@@ -123,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Builder(builder: fallbackBuilder),
       );
     }
-    return Image.asset(
+    return appImage(
       trimmed,
       width: width,
       height: height,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'club_news_write_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubNewsDraftsScreen extends StatefulWidget {
   final String clubName;
@@ -246,7 +247,7 @@ class _ClubNewsDraftsScreenState extends State {
                             padding: const EdgeInsets.only(left: 16.0),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8.0),
-                              child: Image.asset(
+                              child: appImage(
                                 draftImages[0].toString(),
                                 width: 64.0,
                                 height: 64.0,

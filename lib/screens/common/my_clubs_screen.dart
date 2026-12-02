@@ -9,6 +9,7 @@ import 'club_fee_manage_screen.dart';
 import 'club_join_manage_screen.dart';
 import 'club_ledger_screen.dart';
 import 'club_member_manage_screen.dart';
+import '../../widgets/app_image.dart';
 
 typedef ClubItemMap = Map<String, dynamic>;
 
@@ -468,7 +469,7 @@ class _MyClubsScreenState extends State<MyClubsScreen> {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(12.0),
-                            child: Image.asset(
+                            child: appImage(
                               logo,
                               width: 54.0,
                               height: 54.0,
@@ -856,7 +857,7 @@ class _ClubManageScreenState extends State<ClubManageScreen> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12.0),
-                  child: Image.asset(
+                  child: appImage(
                     _currentClubLogo,
                     width: 56.0,
                     height: 56.0,

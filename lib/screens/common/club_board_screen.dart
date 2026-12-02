@@ -419,7 +419,7 @@ class _ClubBoardScreenState extends State<ClubBoardScreen>
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(10.0),
-                              child: Image.asset(
+                              child: appImage(
                                 widget.clubLogo,
                                 width: 38.0,
                                 height: 38.0,

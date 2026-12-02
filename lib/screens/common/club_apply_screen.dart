@@ -4,6 +4,7 @@ import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
 import '../../services/user_session.dart';
 import 'club_apply_complete_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubApplyScreen extends StatefulWidget {
   final int? clubId;
@@ -164,7 +165,7 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8.0),
-              child: Image.asset(
+              child: appImage(
                 widget.clubLogo,
                 width: 28.0,
                 height: 28.0,

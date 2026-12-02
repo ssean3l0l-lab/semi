@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
+import '../../widgets/app_image.dart';
 
 class ApplicationStatusScreen extends StatefulWidget {
   const ApplicationStatusScreen({super.key});
@@ -210,7 +211,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10.0),
-                    child: Image.asset(
+                    child: appImage(
                       item.logoUrl,
                       width: 44.0,
                       height: 44.0,
@@ -502,7 +503,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10.0),
-                      child: Image.asset(
+                      child: appImage(
                         item.logoUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) =>

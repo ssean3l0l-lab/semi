@@ -27,11 +27,8 @@ class _SignupScreenState extends State<SignupScreen> {
   final TextEditingController _studentIdController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _departmentController = TextEditingController();
-  final TextEditingController _pwController = TextEditingController();
-  final TextEditingController _pw2Controller = TextEditingController();
 
   bool _loading = false;
-  bool _obscure = true;
   String? _error;
 
   @override
@@ -39,8 +36,6 @@ class _SignupScreenState extends State<SignupScreen> {
     _studentIdController.dispose();
     _nameController.dispose();
     _departmentController.dispose();
-    _pwController.dispose();
-    _pw2Controller.dispose();
     super.dispose();
   }
 
@@ -57,16 +52,6 @@ class _SignupScreenState extends State<SignupScreen> {
       setState(() => _error = '이름을 입력해 주세요.');
       return;
     }
-    final password = _pwController.text;
-    final rule = AuthService.validatePassword(password);
-    if (rule != null) {
-      setState(() => _error = rule);
-      return;
-    }
-    if (password != _pw2Controller.text) {
-      setState(() => _error = '비밀번호가 서로 달라요.');
-      return;
-    }
 
     setState(() {
       _loading = true;
@@ -77,7 +62,6 @@ class _SignupScreenState extends State<SignupScreen> {
         signupToken: widget.signupToken,
         studentId: studentId,
         name: name,
-        password: password,
         department: department,
       );
       if (!mounted) return;
@@ -230,38 +214,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   TextField(
                     controller: _departmentController,
                     maxLength: 40,
-                    decoration: _decoration('예: 소프트웨어학과'),
-                  ),
-                  _label('비밀번호'),
-                  TextField(
-                    controller: _pwController,
-                    obscureText: _obscure,
-                    decoration: _decoration('영문+숫자 8자 이상').copyWith(
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscure
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: const Color(0xFF9E9E9E),
-                        ),
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  TextField(
-                    controller: _pw2Controller,
-                    obscureText: _obscure,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _submit(),
-                    decoration: _decoration('비밀번호 확인'),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8.0),
-                    child: Text(
-                      '다음부터는 인증코드 없이 학교 메일 + 비밀번호로 로그인해요.',
-                      style: TextStyle(fontSize: 12.5, color: Color(0xFF9E9E9E)),
-                    ),
+                    decoration: _decoration('예: 소프트웨어학과'),
                   ),
 
                   if (_error != null) ...[

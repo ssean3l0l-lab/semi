@@ -7,6 +7,7 @@ import '../../widgets/app_logo.dart';
 import '../../widgets/highlighted_text.dart';
 import '../../widgets/page_indicator.dart';
 import 'login_screen.dart';
+import '../../widgets/app_image.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -257,7 +258,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
           const SizedBox(height: 28.0),
           Expanded(
             child: Center(
-              child: Image.asset(
+              child: appImage(
                 imagePath,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) {

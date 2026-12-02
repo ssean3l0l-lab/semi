@@ -5,6 +5,12 @@ const { ah, HttpError, toId, requireFields } = require('../lib/http');
 const { formatDate } = require('../lib/time');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { notify } = require('../lib/notify');
+const { sendMail } = require('../lib/mailer');
+
+// 개설 요청이 오면 메일을 받을 주소 (.env 의 CLUB_REQUEST_EMAIL 로 바꿀 수 있음)
+const REQUEST_MAIL_TO = () => process.env.CLUB_REQUEST_EMAIL || 'yeseuljeong137@gmail.com';
+
+const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 const router = express.Router();
 router.use(requireAuth); // /api/club-requests 에만 붙음
@@ -54,6 +60,37 @@ router.post(
       title: '새 동아리 개설 요청',
       content: `${req.user.name}님이 "${created.name}" 개설을 요청했어요.`,
     });
+
+    // 담당자 메일로 요청 내용 보내기 (메일이 실패해도 요청 자체는 저장됨)
+    const requester = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const rows = [
+      ['동아리 이름', created.name],
+      ['분야', created.category],
+      ['설립 취지', created.purpose],
+      ['지도교수', created.advisor],
+      ['회장 정보', created.leaderInfo],
+      ['요청한 사람', `${requester?.name ?? ''} (${requester?.stId ?? ''}${requester?.department ? `, ${requester.department}` : ''})`],
+      ['요청한 사람 메일', requester?.email ?? '없음'],
+      ['요청 번호', `#${created.id}`],
+    ];
+    try {
+      await sendMail({
+        to: REQUEST_MAIL_TO(),
+        subject: `[신구대 동아리] 새 동아리 개설 요청: ${created.name}`,
+        text: `새 동아리 개설 요청이 들어왔어요.\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}`,
+        html: `<div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px">
+          <h2 style="color:#8CC63F;margin:0 0 16px">새 동아리 개설 요청</h2>
+          <table style="border-collapse:collapse;width:100%">${rows
+            .map(
+              ([k, v]) =>
+                `<tr><th style="text-align:left;padding:8px;border-bottom:1px solid #eee;width:120px;color:#555;vertical-align:top">${esc(k)}</th>` +
+                `<td style="padding:8px;border-bottom:1px solid #eee;white-space:pre-wrap">${esc(v)}</td></tr>`,
+            )
+            .join('')}</table></div>`,
+      });
+    } catch (e) {
+      console.error('개설 요청 메일 발송 실패:', e.message);
+    }
 
     res.status(201).json(serialize(created));
   }),

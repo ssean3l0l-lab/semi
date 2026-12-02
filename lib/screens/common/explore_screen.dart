@@ -4,6 +4,7 @@ import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
 import '../../utils/korean_search_utils.dart';
 import 'club_detail_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -73,7 +74,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         errorBuilder: (context, error, stackTrace) => fallback,
       );
     }
-    return Image.asset(
+    return appImage(
       path,
       width: width,
       height: height,

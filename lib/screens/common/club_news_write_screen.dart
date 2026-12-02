@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_image.dart';
 
 class ClubNewsWriteScreen extends StatefulWidget {
   final String clubName;
@@ -170,7 +171,7 @@ class _ClubNewsWriteScreenState extends State {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
+            appImage(
               draftImages.first.toString(),
               fit: BoxFit.cover,
               errorBuilder: (c, e, s) => Container(
@@ -430,7 +431,7 @@ class _ClubNewsWriteScreenState extends State {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8.0),
-                    child: Image.asset(
+                    child: appImage(
                       _screenWidget.clubLogo,
                       width: 36.0,
                       height: 36.0,
@@ -501,7 +502,7 @@ class _ClubNewsWriteScreenState extends State {
                             children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(16.0),
-                                child: Image.asset(
+                                child: appImage(
                                   _images[index].toString(),
                                   fit: BoxFit.cover,
                                   errorBuilder: (c, e, s) =>

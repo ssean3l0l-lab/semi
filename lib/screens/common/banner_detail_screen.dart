@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../widgets/app_image.dart';
 
 class BannerDetailScreen extends StatelessWidget {
   final String bannerImage;
@@ -201,7 +202,7 @@ class BannerDetailScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 배너 상세 포스터 이미지 (가로 폭에 맞춰 원본 비율 유지)
-            Image.asset(
+            appImage(
               bannerImage,
               width: double.infinity,
               fit: BoxFit.fitWidth,

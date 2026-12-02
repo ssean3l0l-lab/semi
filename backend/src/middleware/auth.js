@@ -7,7 +7,7 @@ function signToken(user) {
   return jwt.sign(
     { userId: user.id, stId: user.stId, name: user.name, isAdmin: user.isAdmin },
     process.env.JWT_SECRET,
-    { expiresIn: '7d' },
+    { expiresIn: '90d' }, // 한 번 로그인하면 90일 동안 유지 (로그아웃하면 바로 끝)
   );
 }
 

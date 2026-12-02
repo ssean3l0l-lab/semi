@@ -4,6 +4,7 @@ import '../../config/app_role.dart';
 import '../../models/ledger_models.dart';
 import '../../services/club_repository.dart';
 import '../../services/ledger_repository.dart';
+import '../../services/api_client.dart';
 
 class ClubLedgerWriteScreen extends StatefulWidget {
   final int clubId;
@@ -129,6 +130,9 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
   }
 
   /// 지출 탭: 영수증 스캔하기 모달 열기
+  /// 영수증 AI로 채웠을 때 서버에 저장된 영수증 사진 주소
+  String? _proofImg;
+
   Future<void> _openReceiptScanSheet() async {
     if (!_effectiveIsPresident) return;
     FocusScope.of(context).unfocus();
@@ -156,6 +160,7 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
       );
       _amountDigits = result.amount > 0 ? result.amount.toString() : '';
       _titleController.text = result.title;
+      _proofImg = result.proofImg; // 저장할 때 영수증 사진을 증빙으로 같이 저장
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -193,6 +198,7 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
       final created = await LedgerRepository.instance.createLedgerEntry(
         entry,
         isPresident: _effectiveIsPresident,
+        proofImg: _selectedType == LedgerEntryType.expense ? _proofImg : null,
       );
 
       if (!mounted) return;
@@ -596,6 +602,13 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
 
       if (!mounted) return;
       Navigator.of(context).pop(result);
+    } on ApiException catch (e) {
+      // 서버(Gemini)가 알려준 이유를 그대로 보여줌 (예: 영수증을 알아볼 수 없어요)
+      if (!mounted) return;
+      setState(() {
+        _isAnalyzing = false;
+        _statusMessage = e.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {

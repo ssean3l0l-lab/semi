@@ -6,7 +6,6 @@ import 'screens/common/home_screen.dart';
 import 'screens/common/notification_screen.dart';
 import 'screens/common/my_page_screen.dart';
 import 'screens/common/onboarding_screen.dart';
-import 'screens/common/login_screen.dart';
 import 'services/auth_service.dart';
 
 void main() {
@@ -27,12 +26,12 @@ class MyApp extends StatelessWidget {
         fontFamily: 'Pretendard',
         primaryColor: const Color(0xFF8CC63F),
       ),
-      home: const OnboardingScreen(),
+      home: const AuthGate(),
     );
   }
 }
 
-/// 앱 시작 화면: 저장된 로그인이 있으면 메인, 없으면 학교 이메일 로그인 화면
+/// 앱 시작 화면: 저장된 로그인이 있으면 메인, 없으면 온보딩(소개) → 학교 이메일 로그인
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -56,9 +55,10 @@ class _AuthGateState extends State<AuthGate> {
             ),
           );
         }
+        // 로그인돼 있으면 온보딩 없이 바로 메인, 아니면 온보딩 → 로그인
         return snapshot.data == true
             ? const MainNavigationScreen()
-            : const LoginScreen();
+            : const OnboardingScreen();
       },
     );
   }

@@ -1,14 +1,10 @@
-// 로그인 / 회원가입 — 학교 구글 메일(아이디@g.shingu.ac.kr)만 사용
+// 로그인 / 회원가입 — 학교 구글 메일(아이디@g.shingu.ac.kr) + 인증코드 (앱 비밀번호 없음)
 //
-// [처음 가입] 이메일 인증은 처음 한 번만
 // 1) POST /api/auth/email/send-code  { email }          → 학교 메일로 인증코드 발송 (5분 유효)
-// 2) POST /api/auth/email/verify     { email, code }    → 처음인 사람: 가입용 토큰(signupToken, 15분)
-// 3) POST /api/auth/email/signup     { signupToken, stId, name, department, password } → 가입 완료 + 로그인 토큰
-//
-// [다음부터] POST /api/auth/email/login { email, password } → 로그인 토큰 (인증코드 없이)
-//
-// [비밀번호를 잊었을 때 / 비밀번호 없이 가입한 예전 계정]
-// send-code → verify(가입한 사람이면 바로 로그인 토큰) → PUT /api/auth/password { password } 로 새 비밀번호 설정
+// 2) POST /api/auth/email/verify     { email, code }    → 가입한 사람: 로그인 토큰 / 처음인 사람: 가입용 토큰(signupToken, 15분)
+// 3) POST /api/auth/email/signup     { signupToken, stId, name, department } → 가입 완료 + 로그인 토큰
+// 로그인 토큰은 90일 유효 → 앱이 기기에 저장해서 로그아웃 전까지 다시 인증할 필요 없음
+// (/email/login, /password 는 예전 비밀번호 방식용으로 남겨 둔 API — 지금 앱에서는 사용 안 함)
 const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -165,8 +161,10 @@ router.post(
 router.post(
   '/email/signup',
   ah(async (req, res) => {
-    requireFields(req.body, ['signupToken', 'stId', 'name', 'password']);
-    const password = checkPassword(req.body.password);
+    requireFields(req.body, ['signupToken', 'stId', 'name']);
+    // 비밀번호는 선택 (지금 앱은 보내지 않음)
+    const password = req.body.password ? checkPassword(req.body.password) : null;
+    const passwordHash = password ? hashPassword(password) : null;
     let payload;
     try {
       payload = jwt.verify(String(req.body.signupToken), process.env.JWT_SECRET);
@@ -193,11 +191,11 @@ router.post(
       // 이메일 로그인 도입 전에 만들어진 계정(메일 없음) → 이 학교 메일과 연결
       user = await prisma.user.update({
         where: { id: sameStId.id },
-        data: { email, name, department, passwordHash: hashPassword(password) },
+        data: { email, name, department, passwordHash },
       });
     } else {
       user = await prisma.user.create({
-        data: { stId, email, name, department, passwordHash: hashPassword(password), notificationSetting: { create: {} } },
+        data: { stId, email, name, department, passwordHash, notificationSetting: { create: {} } },
       });
     }
     res.status(201).json({ token: signToken(user), user: await userPayload(user) });

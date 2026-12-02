@@ -4,6 +4,7 @@ import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
 import 'club_apply_screen.dart';
 import 'club_news_screen.dart';
+import '../../widgets/app_image.dart';
 
 typedef GridItemMap = Map<String, dynamic>;
 
@@ -86,7 +87,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
         errorBuilder: (_, __, ___) => fallback,
       );
     }
-    return Image.asset(
+    return appImage(
       path,
       width: width,
       height: height,

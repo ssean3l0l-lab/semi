@@ -45,15 +45,20 @@ class LedgerRepository extends ChangeNotifier {
   }
 
   /// POST /api/clubs/{clubId}/ledgers
+  /// proofImg: 영수증 사진 주소 (영수증 AI로 채웠을 때 증빙으로 같이 저장)
   Future<ClubLedgerEntryModel> createLedgerEntry(
     ClubLedgerEntryModel entry, {
     bool? isPresident,
+    String? proofImg,
   }) async {
     final created = ClubLedgerEntryModel.fromJson(
       asJsonMap(
         await _api.post(
           '/api/clubs/${entry.clubId}/ledgers',
-          body: entry.toCreateJson(),
+          body: {
+            ...entry.toCreateJson(),
+            if (proofImg != null) 'proof_img': proofImg,
+          },
         ),
       ),
     );
@@ -81,6 +86,7 @@ class LedgerRepository extends ChangeNotifier {
           ? ImageSource.camera
           : ImageSource.gallery,
       imageQuality: 85,
+      maxWidth: 1600, // 너무 큰 사진은 줄여서 보냄 (글자는 충분히 읽힘)
     );
     if (pickedFile == null) return null;
 
@@ -93,32 +99,27 @@ class LedgerRepository extends ChangeNotifier {
     );
   }
 
-  /// 영수증 이미지 분석 (백엔드 OCR API 연동, 미배포 상태일 경우 기본 분석 결과 반환)
+  /// POST /api/clubs/{clubId}/ledgers/receipt-scan — Gemini가 영수증을 읽어 날짜·금액·내용을 돌려줌
+  /// 실패하면 서버가 알려준 이유(ApiException.message)를 그대로 던짐
   Future<ReceiptScanResult> analyzeReceiptImage({
     required int clubId,
     required PickedReceiptImage image,
     bool? isPresident,
   }) async {
-    try {
-      final data = asJsonMap(
-        await _api.post(
-          '/api/clubs/$clubId/ledgers/receipt-scan',
-          body: {
-            'file_name': image.fileName,
-            if (image.bytes != null) 'image_base64': base64Encode(image.bytes!),
-          },
-        ),
-      );
-      return ReceiptScanResult.fromJson(data);
-    } on ApiException catch (e) {
-      if (e.statusCode == 404 || e.statusCode == 405 || e.statusCode == 501) {
-        return ReceiptScanResult(
-          transactionDate: DateTime.now(),
-          amount: 8550,
-          title: '동아리 간식 및 소모품',
-        );
-      }
-      rethrow;
+    final bytes = image.bytes;
+    if (bytes == null) {
+      throw const ApiException(400, '영수증 사진을 읽지 못했어요. 다시 선택해 주세요.');
     }
+    final data = asJsonMap(
+      await _api.post(
+        '/api/clubs/$clubId/ledgers/receipt-scan',
+        body: {
+          'file_name': image.fileName,
+          'mime_type': ApiClient.guessMimeType(image.fileName),
+          'image_base64': base64Encode(bytes),
+        },
+      ),
+    );
+    return ReceiptScanResult.fromJson(data);
   }
 }

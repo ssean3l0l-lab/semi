@@ -161,16 +161,24 @@ class PickedReceiptImage {
   });
 }
 
-/// 백엔드 영수증 AI OCR 분석 결과 모델
+/// 백엔드 영수증 AI(Gemini) 분석 결과 모델
 class ReceiptScanResult {
   final DateTime transactionDate;
   final int amount;
   final String title;
 
+  /// 서버에 저장된 영수증 사진 주소 (장부 증빙으로 같이 저장)
+  final String? proofImg;
+  final String storeName;
+  final List<String> items;
+
   const ReceiptScanResult({
     required this.transactionDate,
     required this.amount,
     required this.title,
+    this.proofImg,
+    this.storeName = '',
+    this.items = const [],
   });
 
   factory ReceiptScanResult.fromJson(Map<String, dynamic> json) {
@@ -183,6 +191,11 @@ class ReceiptScanResult {
           int.tryParse(json['amount']?.toString() ?? '') ??
           0,
       title: json['title']?.toString() ?? '',
+      proofImg: json['proof_img']?.toString(),
+      storeName: json['store_name']?.toString() ?? '',
+      items: (json['items'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 }

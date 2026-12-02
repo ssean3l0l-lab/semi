@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_client.dart';
+
 import 'submission_complete_screen.dart';
 
 class ClubCreateRequestScreen extends StatefulWidget {
@@ -19,6 +21,43 @@ class _ClubCreateRequestScreenState extends State<ClubCreateRequestScreen> {
 
   String _selectedCategory = '학술';
   bool _isFormValid = false;
+  bool _isSubmitting = false;
+
+  /// POST /api/club-requests — 서버에 저장하고 담당자 메일로 요청 내용이 감
+  Future<void> _submit() async {
+    if (!_isFormValid || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await ApiClient.instance.post(
+        '/api/club-requests',
+        body: {
+          'name': _nameController.text.trim(),
+          'category': _selectedCategory,
+          if (_selectedCategory == '기타')
+            'etcCategory': _etcCategoryController.text.trim(),
+          'purpose': _purposeController.text.trim(),
+          'advisor': _advisorController.text.trim(),
+          'leaderInfo': _leaderController.text.trim(),
+        },
+      );
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => SubmissionCompleteScreen(
+            clubName: _nameController.text.trim(),
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -334,18 +373,7 @@ class _ClubCreateRequestScreenState extends State<ClubCreateRequestScreen> {
               width: double.infinity,
               height: 52.0,
               child: ElevatedButton(
-                onPressed: _isFormValid
-                    ? () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SubmissionCompleteScreen(
-                              clubName: _nameController.text.trim(),
-                            ),
-                          ),
-                        );
-                      }
-                    : null,
+                onPressed: _isFormValid && !_isSubmitting ? _submit : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF8CC63F),
                   disabledBackgroundColor: const Color(0xFFE0E0E0),

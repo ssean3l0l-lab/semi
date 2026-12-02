@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../config/app_role.dart';
 import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
+import '../../widgets/app_image.dart';
+import '../../services/api_client.dart';
 
 class ClubEditScreen extends StatefulWidget {
   final int clubId;
@@ -43,36 +46,6 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
   bool _showValidationErrors = false;
 
   bool get _effectiveIsPresident => widget.isPresident ?? AppRole.isPresident;
-
-  static const List<String> _sampleBannerOptions = [
-    'assets/images/helloworld.png',
-    'assets/images/cube.png',
-    'assets/images/oleum.png',
-    'assets/images/pixel.png',
-    'assets/images/orange.png',
-    'assets/images/fullcourse.png',
-    'assets/images/dforce.png',
-    'assets/images/dokseosamdo.png',
-    'assets/images/offframe.png',
-    'assets/images/buddy.png',
-    'assets/images/laon.png',
-    'assets/images/aria.png',
-  ];
-
-  static const List<String> _sampleLogoOptions = [
-    'assets/images/logo-helloworld.png',
-    'assets/images/logo-cube.png',
-    'assets/images/logo-oleum.png',
-    'assets/images/logo-pixel.png',
-    'assets/images/logo-orange.png',
-    'assets/images/logo-fullcourse.png',
-    'assets/images/logo-dforce.png',
-    'assets/images/logo-dokseosamdo.png',
-    'assets/images/logo-offframe.png',
-    'assets/images/logo-buddy.png',
-    'assets/images/logo-laon.png',
-    'assets/images/logo-aria.png',
-  ];
 
   static const List<String> _frequencyOptions = ['매주', '격주', '매월', '상시(협의)'];
 
@@ -262,16 +235,16 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
     double? height,
     required Widget fallback,
   }) {
-    if (path.startsWith('http')) {
-      return Image.network(
-        path,
+    if (_uploadingImage) {
+      return SizedBox(
         width: width,
         height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback,
+        child: const Center(
+          child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
+        ),
       );
     }
-    return Image.asset(
+    return appImage(
       path,
       width: width,
       height: height,
@@ -280,12 +253,16 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
     );
   }
 
-  void _showBannerPickerSheet() {
-    final List<String> options = List<String>.from(_sampleBannerOptions);
-    if (_bannerImagePath.isNotEmpty && !options.contains(_bannerImagePath)) {
-      options.insert(0, _bannerImagePath);
-    }
+  bool _uploadingImage = false;
 
+  void _showBannerPickerSheet() => _showImageSourceSheet(isLogo: false);
+
+  void _showLogoPickerSheet() => _showImageSourceSheet(isLogo: true);
+
+  /// 사진 보관함 / 카메라 고르기 → 고른 사진을 서버에 올리고 미리보기에 반영
+  /// (저장 버튼을 눌러야 동아리 정보에 최종 반영)
+  void _showImageSourceSheet({required bool isLogo}) {
+    if (_uploadingImage) return;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -295,7 +272,7 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 20.0),
+            padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 12.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,59 +288,38 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
                     ),
                   ),
                 ),
-                const Text(
-                  '바탕 이미지 변경',
-                  style: TextStyle(
+                Text(
+                  isLogo ? '프로필 로고 이미지 변경' : '바탕 이미지 변경',
+                  style: const TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF191919),
                   ),
                 ),
-                const SizedBox(height: 14.0),
-                SizedBox(
-                  height: 84.0,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: options.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10.0),
-                    itemBuilder: (context, index) {
-                      final path = options[index];
-                      final isSelected = _bannerImagePath == path;
-                      return GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _bannerImagePath = path;
-                          });
-                          Navigator.pop(sheetContext);
-                        },
-                        child: Container(
-                          width: 120.0,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12.0),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF8CC63F)
-                                  : const Color(0xFFEEEEEE),
-                              width: isSelected ? 2.5 : 1.0,
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10.0),
-                            child: _buildAssetOrNetworkImage(
-                              path,
-                              fallback: Container(
-                                color: const Color(0xFF263238),
-                                child: const Icon(
-                                  Icons.image,
-                                  color: Colors.white54,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                const SizedBox(height: 8.0),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.photo_library_outlined,
+                    color: Color(0xFF8CC63F),
                   ),
+                  title: const Text('사진 보관함에서 선택'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickAndUploadImage(ImageSource.gallery, isLogo: isLogo);
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.photo_camera_outlined,
+                    color: Color(0xFF8CC63F),
+                  ),
+                  title: const Text('카메라로 찍기'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickAndUploadImage(ImageSource.camera, isLogo: isLogo);
+                  },
                 ),
               ],
             ),
@@ -373,98 +329,53 @@ class _ClubEditScreenState extends State<ClubEditScreen> {
     );
   }
 
-  void _showLogoPickerSheet() {
-    final List<String> options = List<String>.from(_sampleLogoOptions);
-    if (_logoImagePath.isNotEmpty && !options.contains(_logoImagePath)) {
-      options.insert(0, _logoImagePath);
+  Future<void> _pickAndUploadImage(
+    ImageSource source, {
+    required bool isLogo,
+  }) async {
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: isLogo ? 600 : 1600, // 로고는 작게, 배경은 크게
+      );
+    } catch (_) {
+      _showImageError('사진을 불러오지 못했어요. 사진·카메라 접근 권한을 확인해 주세요.');
+      return;
     }
+    if (picked == null || !mounted) return;
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20.0, 14.0, 20.0, 20.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36.0,
-                    height: 4.0,
-                    margin: const EdgeInsets.only(bottom: 16.0),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE0E0E0),
-                      borderRadius: BorderRadius.circular(2.0),
-                    ),
-                  ),
-                ),
-                const Text(
-                  '프로필 로고 이미지 변경',
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF191919),
-                  ),
-                ),
-                const SizedBox(height: 14.0),
-                SizedBox(
-                  height: 76.0,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: options.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10.0),
-                    itemBuilder: (context, index) {
-                      final path = options[index];
-                      final isSelected = _logoImagePath == path;
-                      return GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _logoImagePath = path;
-                          });
-                          Navigator.pop(sheetContext);
-                        },
-                        child: Container(
-                          width: 76.0,
-                          height: 76.0,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16.0),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF8CC63F)
-                                  : const Color(0xFFEEEEEE),
-                              width: isSelected ? 2.5 : 1.0,
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(13.5),
-                            child: _buildAssetOrNetworkImage(
-                              path,
-                              fallback: Container(
-                                color: const Color(0xFFF1F8E9),
-                                child: const Icon(
-                                  Icons.group,
-                                  color: Color(0xFF8CC63F),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    setState(() => _uploadingImage = true);
+    try {
+      final uploaded = await ApiClient.instance.uploadFiles([
+        (
+          name: picked.name,
+          bytes: await picked.readAsBytes(),
+          mimeType: picked.mimeType,
+        ),
+      ]);
+      final url = uploaded.isEmpty ? null : uploaded.first['fileUrl']?.toString();
+      if (url == null || !mounted) return;
+      setState(() {
+        if (isLogo) {
+          _logoImagePath = url;
+        } else {
+          _bannerImagePath = url;
+        }
+      });
+    } on ApiException catch (e) {
+      _showImageError(e.message);
+    } finally {
+      if (mounted) setState(() => _uploadingImage = false);
+    }
+  }
+
+  void _showImageError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _showMeetingSelectorSheet() {

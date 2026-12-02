@@ -9,6 +9,11 @@ const { formatDate, formatDateTime, formatIsoDate } = require('../lib/time');
 const { requireAuth, assertMember, assertPresident } = require('../middleware/auth');
 const { notify } = require('../lib/notify');
 const { matchesKeyword } = require('../lib/koreanSearch');
+const { scanReceipt } = require('../lib/gemini');
+const { UPLOAD_DIR } = require('./uploads');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 const router = express.Router({ mergeParams: true });
 
@@ -464,6 +469,40 @@ router.post(
       },
     });
     res.status(201).json(serializeLedger(a));
+  }),
+);
+
+// POST /api/clubs/:clubId/ledgers/receipt-scan — 영수증 사진을 Gemini로 읽기 (회장)
+// { image_base64, mime_type?, file_name? }
+// → { transaction_date, amount, store_name, items, title, proof_img }  (proof_img: 서버에 저장한 영수증 사진 주소)
+router.post(
+  '/ledgers/receipt-scan',
+  requireAuth,
+  ah(async (req, res) => {
+    const clubId = toId(req.params.clubId, 'clubId');
+    await assertPresident(req.user.id, clubId);
+
+    const base64 = String(req.body.image_base64 || '').replace(/^data:[^,]+,/, '');
+    if (!base64) throw new HttpError(400, '영수증 사진(image_base64)이 필요합니다.');
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length < 100) throw new HttpError(400, '사진 데이터가 올바르지 않습니다.');
+    if (buffer.length > 7 * 1024 * 1024) throw new HttpError(413, '사진이 너무 커요. (최대 7MB)');
+
+    const fileName = String(req.body.file_name || 'receipt.jpg');
+    let mimeType = String(req.body.mime_type || '');
+    if (!/^image\//.test(mimeType)) {
+      const ext = path.extname(fileName).toLowerCase();
+      mimeType = { '.png': 'image/png', '.webp': 'image/webp', '.heic': 'image/heic', '.gif': 'image/gif' }[ext] || 'image/jpeg';
+    }
+
+    const result = await scanReceipt({ base64: buffer.toString('base64'), mimeType });
+
+    // 영수증 사진은 장부 증빙으로 쓰려고 서버에 저장
+    const ext = { 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/gif': '.gif' }[mimeType] || '.jpg';
+    const saved = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-receipt${ext}`;
+    await fs.promises.writeFile(path.join(UPLOAD_DIR, saved), buffer);
+
+    res.json({ ...result, proof_img: `/uploads/${saved}` });
   }),
 );
 

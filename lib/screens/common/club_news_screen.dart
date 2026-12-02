@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../config/app_role.dart';
 import 'club_news_comment_sheet.dart';
 import 'club_news_photo_picker_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubNewsScreen extends StatefulWidget {
   final String clubName;
@@ -578,7 +579,7 @@ class _PostItemState extends State<_PostItem> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8.0),
-                child: Image.asset(
+                child: appImage(
                   widget.clubLogo,
                   width: 40.0,
                   height: 40.0,
@@ -691,7 +692,7 @@ class _PostItemState extends State<_PostItem> {
               });
             },
             itemBuilder: (context, index) {
-              return Image.asset(
+              return appImage(
                 images[index],
                 width: double.infinity,
                 fit: BoxFit.cover,

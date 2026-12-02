@@ -164,10 +164,17 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
       _proofImg = result.proofImg; // 저장할 때 영수증 사진을 증빙으로 같이 저장
     });
 
+    final d = result.transactionDate;
+    final now = DateTime.now();
+    final notThisMonth = d.year != now.year || d.month != now.month;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('영수증 분석 결과가 입력되었습니다. 내용을 확인한 후 저장해 주세요.'),
-        duration: Duration(seconds: 2),
+      SnackBar(
+        content: Text(
+          notThisMonth
+              ? '영수증 날짜(${d.year}.${d.month}.${d.day})로 입력했어요. 이번 달이 아니라서 ${d.year}년 ${d.month}월 장부에 저장돼요. 날짜가 다르면 바꿔 주세요.'
+              : '영수증 분석 결과가 입력되었습니다. 내용을 확인한 후 저장해 주세요.',
+        ),
+        duration: Duration(seconds: notThisMonth ? 5 : 2),
       ),
     );
   }

@@ -25,11 +25,17 @@ class ClubLedgerScreen extends StatefulWidget {
 class _ClubLedgerScreenState extends State<ClubLedgerScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  static const List<int> _yearOptions = [2026, 2025, 2024];
+  /// 연도 목록: 올해부터 5년 전까지 + 지금 선택한 연도 (영수증이 오래된 경우에도 보이게)
+  List<int> get _yearOptions {
+    final thisYear = DateTime.now().year;
+    final years = {for (var i = 0; i < 6; i++) thisYear - i, _selectedYear};
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
   static final List<int> _monthOptions = List<int>.generate(12, (i) => i + 1);
 
-  int _selectedYear = 2026;
-  int _selectedMonth = 12;
+  // 처음에는 이번 달 장부
+  int _selectedYear = DateTime.now().year;
+  int _selectedMonth = DateTime.now().month;
   bool _isLoading = true;
   bool _isListenerRegistered = false;
   List<ClubLedgerEntryModel> _entries = [];
@@ -312,18 +318,26 @@ class _ClubLedgerScreenState extends State<ClubLedgerScreen> {
 
   Future<void> _loadEntries() async {
     if (!_effectiveIsPresident) return;
-    final result = await LedgerRepository.instance.fetchLedgerEntries(
-      clubId: widget.clubId,
-      year: _selectedYear,
-      month: _selectedMonth,
-      keyword: _searchController.text,
-      isPresident: _effectiveIsPresident,
-    );
-    if (!mounted) return;
-    setState(() {
-      _entries = result;
-      _isLoading = false;
-    });
+    try {
+      final result = await LedgerRepository.instance.fetchLedgerEntries(
+        clubId: widget.clubId,
+        year: _selectedYear,
+        month: _selectedMonth,
+        keyword: _searchController.text,
+        isPresident: _effectiveIsPresident,
+      );
+      if (!mounted) return;
+      setState(() {
+        _entries = result;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('장부를 불러오지 못했어요: $e')));
+    }
   }
 
   Future<void> _openWriteScreen() async {
@@ -346,11 +360,29 @@ class _ClubLedgerScreenState extends State<ClubLedgerScreen> {
     );
 
     if (created != null && mounted) {
+      final y = created.transactionDate.year;
+      final m = created.transactionDate.month;
+      final now = DateTime.now();
       setState(() {
-        _selectedYear = created.transactionDate.year;
-        _selectedMonth = created.transactionDate.month;
+        // 저장한 내역이 있는 달로 이동하고, 그 종류(수입/지출) 탭이 가려지지 않게 전체로
+        _selectedYear = y;
+        _selectedMonth = m;
+        if (_typeFilter != null && _typeFilter != created.type) {
+          _typeFilter = null;
+        }
+        _isLoading = true;
       });
       await _loadEntries();
+      if (!mounted) return;
+      if (y != now.year || m != now.month) {
+        // 영수증 날짜가 이번 달이 아니면 어느 달에 저장됐는지 알려줌
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$y년 $m월 장부에 저장했어요. (거래 날짜 기준)'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
     }
   }
 

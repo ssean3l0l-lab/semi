@@ -250,23 +250,19 @@ async function main() {
       await prisma.newsComment.create({ data: { newsId: n.id, authorId: cm.author.id, content: cm.text, createdAt: ago(cm.ago) } });
     }
   }
-  await createNews({
-    clubId: 7, images: ['assets/images/news1.png', 'assets/images/news2.png'], createdAt: ago('12분 전'), likes: 23,
-    content: '🔥 오늘자 중앙동아리 신입 부원 1차 오리엔테이션 현장! 다들 너무 잘 춰서 깜짝 놀랐습니다. 앞으로 함께할 무대가 기대돼요!',
-    comments: [
-      { author: named['이수민'], text: '현장 분위기 정말 좋았어요! 금요일 버스킹도 꼭 보러 갈게요 🙌', ago: '10분 전' },
-      { author: named['박지훈'], text: '신입 부원분들 벌써 합이 너무 좋네요. 디포스 파이팅!', ago: '8분 전' },
-    ],
-  });
-  await createNews({
-    clubId: 7, images: ['assets/images/news2.png'], createdAt: ago('3시간 전'), likes: 19,
-    content: '이번 주 버스킹 라인업 공개합니다! 다들 연습 열심히 하고 있으니 금요일에 만나요 🙌',
-  });
-  for (const c of clubs.filter((x) => x.id !== 7)) {
-    await createNews({
-      clubId: c.id, images: [c.bannerUrl], createdAt: ago(`${(c.id % 3) + 1}일 전`), likes: 10 + c.id,
-      content: `${c.name} 동아리 활동 소식입니다. 많은 관심 부탁드립니다! ✨`,
-    });
+  // 동아리마다 어울리는 소식 2개 (seed-data/news.json, 사진은 assets/images/news_*.png)
+  const NEWS = require('./seed-data/news.json');
+  for (const c of clubs) {
+    for (const [i, n] of (NEWS[String(c.id)] || []).entries()) {
+      await createNews({
+        clubId: c.id, images: n.images, content: n.content, likes: Math.max(0, 8 + c.id - i * 4),
+        createdAt: new Date(Date.now() - n.daysAgo * 86400000 - 600000),
+        comments: c.id === 7 && i === 0 ? [
+          { author: named['이수민'], text: '현장 분위기 정말 좋았어요! 금요일 버스킹도 꼭 보러 갈게요 🙌', ago: '10분 전' },
+          { author: named['박지훈'], text: '신입 부원분들 벌써 합이 너무 좋네요. 디포스 파이팅!', ago: '8분 전' },
+        ] : [],
+      });
+    }
   }
 
   // ───── 지원 현황 (김신구) ─────

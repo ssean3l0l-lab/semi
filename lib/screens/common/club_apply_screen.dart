@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../config/apply_forms.dart';
+
 import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
 import '../../services/user_session.dart';
@@ -30,14 +32,13 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
   final TextEditingController _experienceController = TextEditingController();
   final TextEditingController _preparationController = TextEditingController();
 
-  final List<String> _interestOptions = const [
-    '프론트엔드',
-    '백엔드',
-    '모바일 앱',
-    'AI · 데이터',
-    '게임 개발',
-    'UI / UX',
-    '아직 탐색 중',
+  /// 이 동아리에 맞는 지원서 질문 (동아리 이름으로 고름)
+  late final ApplyFormSpec _form = ApplyFormSpec.forClub(widget.clubName);
+
+  /// 선택지 (예전 지원서에 지금 목록에 없는 답이 있으면 그것도 보여 줌)
+  List<String> get _interestOptions => [
+    ..._form.interestOptions,
+    ..._selectedInterests.where((i) => !_form.interestOptions.contains(i)),
   ];
   final Set<String> _selectedInterests = {};
 
@@ -257,10 +258,17 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
                   ),
                 ],
                 _buildQuestionTitle('1. 지원 동기'),
+                if (!_isReadOnly) ...[
+                  const SizedBox(height: 4.0),
+                  Text(
+                    _form.motiveHint,
+                    style: const TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
+                  ),
+                ],
                 const SizedBox(height: 8.0),
                 _buildTextField(_motiveController, readOnly: _isReadOnly),
                 const SizedBox(height: 24.0),
-                _buildQuestionTitle('2. 관심 분야 (중복 선택 가능)'),
+                _buildQuestionTitle('2. ${_form.interestTitle}'),
                 const SizedBox(height: 8.0),
                 Container(
                   decoration: BoxDecoration(
@@ -297,12 +305,12 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
                   ),
                 ),
                 const SizedBox(height: 24.0),
-                _buildQuestionTitle('3. 사용해 본 언어 및 도구'),
+                _buildQuestionTitle('3. ${_form.toolsTitle}'),
                 if (!_isReadOnly) ...[
                   const SizedBox(height: 4.0),
-                  const Text(
-                    "예: Python, JavaScript, Git — 처음이라면 '없음'이라고 적어도 괜찮아요.",
-                    style: TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
+                  Text(
+                    _form.toolsHint,
+                    style: const TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
                   ),
                 ],
                 const SizedBox(height: 8.0),
@@ -312,12 +320,12 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
                   readOnly: _isReadOnly,
                 ),
                 const SizedBox(height: 24.0),
-                _buildQuestionTitle('4. 기술 경험'),
+                _buildQuestionTitle('4. ${_form.experienceTitle}'),
                 if (!_isReadOnly) ...[
                   const SizedBox(height: 4.0),
-                  const Text(
-                    '수업, 개인 공부, 프로젝트 등 개발과 관련된 경험을 자유롭게 작성해주세요. 어떤 문제를 만났고 어떻게 해결했는지도 궁금합니다.',
-                    style: TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
+                  Text(
+                    _form.experienceHint,
+                    style: const TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
                   ),
                 ],
                 const SizedBox(height: 8.0),
@@ -327,12 +335,12 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
                   readOnly: _isReadOnly,
                 ),
                 const SizedBox(height: 24.0),
-                _buildQuestionTitle('5. 동아리 활동을 위해 준비된 점'),
+                _buildQuestionTitle('5. ${_form.preparationTitle}'),
                 if (!_isReadOnly) ...[
                   const SizedBox(height: 4.0),
-                  const Text(
-                    '예를 들어 협업 스킬, 문제 해결 능력, 프로젝트 경험, 시간 관리 경험 등이 있나요?',
-                    style: TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
+                  Text(
+                    _form.preparationHint,
+                    style: const TextStyle(fontSize: 12.0, color: Color(0xFF757575)),
                   ),
                 ],
                 const SizedBox(height: 8.0),

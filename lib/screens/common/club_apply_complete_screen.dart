@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'application_status_screen.dart';
+
 class ClubApplyCompleteScreen extends StatelessWidget {
   final String clubName;
 
@@ -163,7 +165,13 @@ class ClubApplyCompleteScreen extends StatelessWidget {
                     height: 52.0,
                     child: ElevatedButton(
                       onPressed: () {
-                        // 지원 현황 화면으로 이동 (추후 구현)
+                        // 지원 현황 화면으로 (뒤로 가면 홈, 지원서 화면으로 돌아가지 않게)
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute(
+                            builder: (_) => const ApplicationStatusScreen(),
+                          ),
+                          (route) => route.isFirst,
+                        );
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF8CC63F),

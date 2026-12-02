@@ -56,13 +56,17 @@ class ClubMemberRepository extends ChangeNotifier {
   /// DELETE /api/clubs/{clubId}/members/{memberId}
   Future<void> kickMember({required int clubId, required int memberId}) async {
     await _api.delete('/api/clubs/$clubId/members/$memberId');
-    // 회원 수 갱신
+    notifyListeners();
+    // 회원 수 갱신은 기다리지 않고 뒤에서 (실패해도 무시)
+    _refreshClubInBackground(clubId);
+  }
+
+  Future<void> _refreshClubInBackground(int clubId) async {
     try {
       await ClubRepository.instance.fetchClubDetail(clubId);
       await ClubRepository.instance.refreshJoinedClubs();
-    } on ApiException catch (_) {
+    } catch (_) {
       // 갱신 실패는 무시
     }
-    notifyListeners();
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_role.dart';
 import '../../models/club_member_models.dart';
+import '../../services/api_client.dart';
 import '../../services/club_member_repository.dart';
 import '../../utils/korean_search_utils.dart';
 
@@ -527,29 +528,42 @@ class _ClubMemberManageScreenState extends State<ClubMemberManageScreen> {
 
     if (confirmed != true || !mounted) return;
 
+    // 목록에서 바로 빼고(기다리지 않게), 서버 처리는 뒤에서
+    final index = _members.indexWhere((m) => m.memberId == member.memberId);
     setState(() {
-      _isSubmitting = true;
+      _members.removeWhere((m) => m.memberId == member.memberId);
     });
-
-    await ClubMemberRepository.instance.kickMember(
-      clubId: widget.clubId,
-      memberId: member.memberId,
-    );
-
-    if (!mounted) return;
-    await _loadMembers();
-    if (!mounted) return;
-
-    setState(() {
-      _isSubmitting = false;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
       SnackBar(
         content: Text('${member.name} 님이 동아리에서 강퇴되었습니다.'),
         duration: const Duration(seconds: 1),
       ),
     );
+
+    try {
+      await ClubMemberRepository.instance.kickMember(
+        clubId: widget.clubId,
+        memberId: member.memberId,
+      );
+    } catch (e) {
+      // 실패하면 목록에 다시 넣고 알려 줌
+      if (!mounted) return;
+      setState(() {
+        if (!_members.any((m) => m.memberId == member.memberId)) {
+          _members.insert(index < 0 ? _members.length : index, member);
+        }
+      });
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              '강퇴하지 못했어요: ${e is ApiException ? e.message : e}',
+            ),
+          ),
+        );
+    }
   }
 
   Widget _buildRoleBadge(ClubMemberModel member) {

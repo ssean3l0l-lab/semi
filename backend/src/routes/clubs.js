@@ -341,8 +341,12 @@ router.delete(
   requireAuth,
   ah(async (req, res) => {
     const clubId = toId(req.params.clubId, 'clubId');
-    await assertPresident(req.user.id, clubId);
-    const target = await findMember(clubId, toId(req.params.memberId, 'memberId'));
+    // 서버(시드니) ↔ DB(서울) 왕복이 길어서, 서로 상관없는 조회는 한 번에 동시에
+    const [, target, club] = await Promise.all([
+      assertPresident(req.user.id, clubId),
+      findMember(clubId, toId(req.params.memberId, 'memberId')),
+      prisma.club.findUnique({ where: { id: clubId }, select: { name: true } }),
+    ]);
     if (target.role === 'PRESIDENT') throw new HttpError(400, '회장 본인은 강퇴할 수 없습니다.');
 
     const reason = String(req.body?.reason || '').trim();
@@ -350,14 +354,14 @@ router.delete(
       prisma.membership.delete({ where: { id: target.id } }),
       prisma.withdrawal.create({ data: { userId: target.userId, clubId, reason: `강퇴${reason ? `: ${reason}` : ''}` } }),
     ]);
-
-    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true } });
-    await notify(target.userId, {
-      type: '동아리 활동',
-      title: `<${club.name}> 동아리에서 제외되었어요`,
-      content: '궁금한 점은 동아리 회장에게 문의해 주세요.',
-    });
     res.json({ ok: true, member_id: target.id });
+
+    // 알림은 응답을 보낸 뒤에 (회장이 기다리지 않게)
+    notify(target.userId, {
+      type: '동아리 활동',
+      title: `<${club?.name ?? '동아리'}> 동아리에서 제외되었어요`,
+      content: '궁금한 점은 동아리 회장에게 문의해 주세요.',
+    }).catch((e) => console.error('강퇴 알림 실패', e));
   }),
 );
 

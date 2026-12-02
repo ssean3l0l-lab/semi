@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/news_repository.dart';
 import 'club_news_write_screen.dart';
 import '../../widgets/app_image.dart';
 
@@ -111,7 +112,8 @@ class _ClubNewsDraftsScreenState extends State {
                             .map((idx) => clubDrafts[idx as int])
                             .toList();
                         for (var item in itemsToRemove) {
-                          ClubNewsWriteScreen.draftPosts.remove(item);
+                          // 목록과 서버에서 같이 삭제
+                          NewsRepository.instance.deleteDraft(item);
                         }
                         _selectedIndices.clear();
                         if (ClubNewsWriteScreen.draftPosts

@@ -5,6 +5,7 @@ import '../../services/club_repository.dart';
 import 'club_apply_screen.dart';
 import 'club_news_screen.dart';
 import '../../widgets/app_image.dart';
+import '../../services/news_repository.dart';
 
 typedef GridItemMap = Map<String, dynamic>;
 
@@ -32,20 +33,26 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
   void initState() {
     super.initState();
     _club = widget.initialClub;
-    if (_club != null) {
-      ClubNewsScreen.ensureClubInitialized(_club!.clubName, _club!.newsImages);
-    }
     _loadClubDetail();
   }
 
   Future<void> _loadClubDetail() async {
     final detail = await ClubRepository.instance.fetchClubDetail(widget.clubId);
     if (!mounted) return;
-    ClubNewsScreen.ensureClubInitialized(detail.clubName, detail.newsImages);
     setState(() {
       _club = detail;
       _isLoading = false;
     });
+    // 동아리 소식(사진 그리드)도 서버에서 받아옴
+    try {
+      await NewsRepository.instance.loadClub(
+        detail.clubName,
+        clubId: widget.clubId,
+      );
+      if (mounted) setState(() {});
+    } catch (_) {
+      // 소식을 못 받아도 상세 화면은 그대로 보여줌
+    }
   }
 
   List<GridItemMap> _getSyncedGridItems(String clubName) {
@@ -420,19 +427,41 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
                   child: displayItems.isEmpty
-                      ? Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 32.0),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9F9F9),
-                            borderRadius: BorderRadius.circular(12.0),
-                          ),
-                          child: const Center(
-                            child: Text(
-                              '등록된 동아리 소식이 없습니다.',
-                              style: TextStyle(
-                                color: Color(0xFF9E9E9E),
-                                fontSize: 13.0,
+                      ? GestureDetector(
+                          // 소식이 없어도 눌러서 소식 화면으로 (회장은 거기서 첫 소식 작성)
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ClubNewsScreen(
+                                  clubId: currentClub.clubId,
+                                  clubName: currentClub.clubName,
+                                  clubLogo: currentClub.logoUrl,
+                                  isPresident: widget.isPresident,
+                                ),
+                              ),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 32.0),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF9F9F9),
+                              borderRadius: BorderRadius.circular(12.0),
+                            ),
+                            child: Center(
+                              child: Text(
+                                ClubRepository.instance.isPresidentOf(
+                                      currentClub.clubId,
+                                    )
+                                    ? '등록된 동아리 소식이 없습니다.\n눌러서 첫 소식을 올려 보세요!'
+                                    : '등록된 동아리 소식이 없습니다.',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF9E9E9E),
+                                  fontSize: 13.0,
+                                ),
                               ),
                             ),
                           ),
@@ -460,6 +489,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen> {
                                   context,
                                   MaterialPageRoute(
                                     builder: (context) => ClubNewsScreen(
+                                      clubId: currentClub.clubId,
                                       clubName: currentClub.clubName,
                                       clubLogo: currentClub.logoUrl,
                                       isPresident: widget.isPresident,

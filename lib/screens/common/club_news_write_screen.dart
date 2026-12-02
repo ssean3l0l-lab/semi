@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../services/api_client.dart';
+import '../../services/news_repository.dart';
 import '../../widgets/app_image.dart';
 
 class ClubNewsWriteScreen extends StatefulWidget {
@@ -66,15 +69,22 @@ class _ClubNewsWriteScreenState extends State {
     return true;
   }
 
+  /// 불러왔던 임시저장 글을 목록·서버에서 지움
+  void _removeLoadedDraft() {
+    if (_loadedDraftId == null) return;
+    final loaded = ClubNewsWriteScreen.draftPosts
+        .where((d) => d['id'] == _loadedDraftId)
+        .toList();
+    for (final d in loaded) {
+      NewsRepository.instance.deleteDraft(d);
+    }
+    _loadedDraftId = null;
+  }
+
   void _saveCurrentAsDraft() {
     final trimmedContent = _contentController.text.trim();
 
-    if (_loadedDraftId != null) {
-      ClubNewsWriteScreen.draftPosts.removeWhere(
-        (d) => d['id'] == _loadedDraftId,
-      );
-      _loadedDraftId = null;
-    }
+    _removeLoadedDraft();
 
     if (_hasDraftableContent) {
       final isDuplicate = _clubDrafts.any(
@@ -84,13 +94,13 @@ class _ClubNewsWriteScreenState extends State {
       );
 
       if (!isDuplicate) {
-        ClubNewsWriteScreen.draftPosts.insert(0, {
-          'id': 'news_draft_${DateTime.now().microsecondsSinceEpoch}',
-          'clubName': _screenWidget.clubName,
-          'date': _getFormattedDate(),
-          'images': List.from(_images),
-          'content': _contentController.text,
-        });
+        // 화면 목록에 넣고 서버에도 저장
+        NewsRepository.instance.saveDraft(
+          _screenWidget.clubName,
+          images: List.from(_images),
+          content: _contentController.text,
+          date: _getFormattedDate(),
+        );
       }
     }
 
@@ -280,7 +290,7 @@ class _ClubNewsWriteScreenState extends State {
                               if (_loadedDraftId == draft['id']) {
                                 _loadedDraftId = null;
                               }
-                              ClubNewsWriteScreen.draftPosts.remove(draft);
+                              NewsRepository.instance.deleteDraft(draft);
                               setSheetState(() {});
                               setState(() {});
                             },
@@ -306,32 +316,41 @@ class _ClubNewsWriteScreenState extends State {
     );
   }
 
-  void _submitNewPost() {
-    if (_contentController.text.trim().isEmpty && _images.isEmpty) {
+  bool _submitting = false;
+
+  /// 서버에 소식 올리기 (POST /news) → 성공하면 소식 화면으로 돌아감
+  Future<void> _submitNewPost() async {
+    if (_submitting) return;
+    if (_images.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('사진이나 내용을 입력해 주세요.')));
+          .showSnackBar(const SnackBar(content: Text('사진을 1장 이상 추가해 주세요.')));
+      return;
+    }
+    if (_contentController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('내용을 입력해 주세요.')));
       return;
     }
 
-    if (_loadedDraftId != null) {
-      ClubNewsWriteScreen.draftPosts.removeWhere(
-        (d) => d['id'] == _loadedDraftId,
+    setState(() => _submitting = true);
+    final Map<String, dynamic> newPost;
+    try {
+      newPost = await NewsRepository.instance.create(
+        _screenWidget.clubName,
+        images: _images.map((e) => e.toString()).toList(),
+        content: _contentController.text.trim(),
       );
-      _loadedDraftId = null;
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _submitting = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
     }
-
-    final newPost = {
-      'clubName': _screenWidget.clubName,
-      'timeAgo': '방금',
-      'image': _images.isNotEmpty
-          ? List.from(_images)
-          : ['assets/images/news1.png'],
-      'content': _contentController.text,
-      'likes': 0,
-      'isLiked': false,
-      'shareUrl': 'shingu.club/feed/new-post',
-      'comments': [],
-    };
+    if (!mounted) return;
+    _removeLoadedDraft();
 
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('게시물이 성공적으로 등록되었습니다.')));

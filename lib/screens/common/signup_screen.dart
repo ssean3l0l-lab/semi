@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../main.dart';
 import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
+import 'survey_screen.dart';
 
 /// 처음 로그인한 사람의 가입 정보 입력 (학교 이메일 인증 직후)
 class SignupScreen extends StatefulWidget {
@@ -65,8 +65,9 @@ class _SignupScreenState extends State<SignupScreen> {
         department: department,
       );
       if (!mounted) return;
+      // 처음 가입한 사람은 바로 동아리 추천 설문으로 (끝내거나 '나중에'를 누르면 메인)
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+        MaterialPageRoute(builder: (_) => const SurveyScreen()),
         (route) => false,
       );
     } on ApiException catch (e) {

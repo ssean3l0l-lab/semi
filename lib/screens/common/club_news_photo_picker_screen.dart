@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../services/api_client.dart';
 import 'club_news_write_screen.dart';
 import '../../widgets/app_image.dart';
 
@@ -18,15 +20,106 @@ class ClubNewsPhotoPickerScreen extends StatefulWidget {
 }
 
 class _ClubNewsPhotoPickerScreenState extends State {
-  final List _dummyGallery = [
-    'assets/images/news1.png',
-    'assets/images/news2.png',
-    'assets/images/banner_helloworld.png',
-    'assets/images/cube.png',
-    'assets/images/oleum.png',
-  ];
+  static const int _maxImages = 5;
 
+  /// 이번에 사진 보관함/카메라에서 가져와 서버에 올린 사진 주소들
+  final List _gallery = [];
   final List _selectedImages = [];
+  bool _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 화면이 열리면 바로 사진 보관함을 띄움
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pick(ImageSource.gallery));
+  }
+
+  /// 사진 보관함(여러 장) 또는 카메라 → 서버에 올리고 선택 목록에 추가
+  Future<void> _pick(ImageSource source) async {
+    if (_uploading) return;
+    final remain = _maxImages - _selectedImages.length;
+    if (remain <= 0) {
+      _snack('사진은 최대 $_maxImages개까지만 선택할 수 있습니다.');
+      return;
+    }
+    final picker = ImagePicker();
+    List<XFile> picked;
+    try {
+      if (source == ImageSource.camera) {
+        final one = await picker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 85,
+          maxWidth: 1600,
+        );
+        picked = one == null ? [] : [one];
+      } else {
+        picked = await picker.pickMultiImage(
+          imageQuality: 85,
+          maxWidth: 1600,
+          limit: remain > 1 ? remain : null,
+        );
+      }
+    } catch (_) {
+      _snack('사진을 불러오지 못했어요. 사진·카메라 접근 권한을 확인해 주세요.');
+      return;
+    }
+    if (picked.isEmpty || !mounted) return;
+
+    setState(() => _uploading = true);
+    try {
+      final files = <({String name, List<int> bytes, String? mimeType})>[];
+      for (final x in picked.take(remain)) {
+        files.add((name: x.name, bytes: await x.readAsBytes(), mimeType: x.mimeType));
+      }
+      final uploaded = await ApiClient.instance.uploadFiles(files);
+      if (!mounted) return;
+      setState(() {
+        for (final f in uploaded) {
+          final url = f['fileUrl']?.toString();
+          if (url == null) continue;
+          _gallery.insert(0, url);
+          _selectedImages.add(url);
+        }
+      });
+    } on ApiException catch (e) {
+      _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      );
+  }
+
+  Widget _sourceTile(IconData icon, String label, ImageSource source) {
+    return GestureDetector(
+      onTap: () => _pick(source),
+      child: Container(
+        color: const Color(0xFFF1F8E9),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: const Color(0xFF8CC63F), size: 30.0),
+            const SizedBox(height: 6.0),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF558B2F),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,18 +137,12 @@ class _ClubNewsPhotoPickerScreenState extends State {
         title: const Row(
           children: [
             Text(
-              '전체보기',
+              '사진 선택',
               style: TextStyle(
                 color: Color(0xFF191919),
                 fontWeight: FontWeight.bold,
                 fontSize: 16.0,
               ),
-            ),
-            SizedBox(width: 4.0),
-            Icon(
-              Icons.keyboard_arrow_down,
-              color: Color(0xFF191919),
-              size: 20.0,
             ),
           ],
         ),
@@ -153,6 +240,11 @@ class _ClubNewsPhotoPickerScreenState extends State {
                 },
               ),
             ),
+          if (_uploading)
+            const LinearProgressIndicator(
+              color: Color(0xFF8CC63F),
+              backgroundColor: Color(0xFFF1F8E9),
+            ),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(2.0),
@@ -162,9 +254,24 @@ class _ClubNewsPhotoPickerScreenState extends State {
                 mainAxisSpacing: 2.0,
                 childAspectRatio: 1.0,
               ),
-              itemCount: _dummyGallery.length,
+              // 앞 2칸: 사진 보관함 / 카메라, 그 뒤: 가져온 사진
+              itemCount: _gallery.length + 2,
               itemBuilder: (context, index) {
-                final imgPath = _dummyGallery[index].toString();
+                if (index == 0) {
+                  return _sourceTile(
+                    Icons.photo_library_outlined,
+                    '사진 보관함',
+                    ImageSource.gallery,
+                  );
+                }
+                if (index == 1) {
+                  return _sourceTile(
+                    Icons.photo_camera_outlined,
+                    '카메라',
+                    ImageSource.camera,
+                  );
+                }
+                final imgPath = _gallery[index - 2].toString();
                 final isSelected = _selectedImages.contains(imgPath);
                 final selectedIndex = _selectedImages.indexOf(imgPath) + 1;
 

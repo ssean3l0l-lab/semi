@@ -11,8 +11,47 @@ import 'club_detail_screen.dart';
 import 'my_clubs_screen.dart';
 import 'survey_screen.dart';
 import '../../widgets/app_image.dart';
+import '../../services/share_service.dart';
 
 typedef HomeDataMap = Map<String, dynamic>;
+
+/// 홈 상단 배너 (공유 링크로 들어왔을 때도 이 목록에서 찾음)
+final List<HomeDataMap> homeBannerData = [
+  {
+    'type': 'banner',
+    'homeImage': 'assets/images/banner1.png',
+    'detailImage': 'assets/images/banner_detail1.png',
+    'title': '2026 동아리 연합 축제',
+    'date': '2026. 11. 3(화) 12:00-20:00',
+    'location': '신구대학교 운동장 · 국제관 앞 광장',
+    'participants': '중앙동아리 18팀 · 신구대생 누구나',
+    'shareUrl': 'shingu.club/banner/20261103/festival',
+    'tags': ['HelloWorld', '디포스', 'ORANGE', '아리아', '오프레임', '+13'],
+  },
+  {
+    'type': 'banner',
+    'homeImage': 'assets/images/banner2.png',
+    'detailImage': 'assets/images/banner_detail2.png',
+    'title': 'SW중심대학 연합 해커톤 2026',
+    'date': '2026. 10. 29 (토) 12:00-20:00',
+    'location': '신구대학교 남관 402호',
+    'participants': '신구대생 누구나',
+    'shareUrl': 'shingu.club/banner/20261029/hackathon',
+    'tags': <String>[],
+  },
+  {
+    'type': 'club',
+    'clubId': 2,
+    'isRecruiting': true,
+    'homeImage': 'assets/images/banner3.png',
+    'title': 'CUBE (큐브)',
+    'tag': '학술',
+    'desc': '경영·컨설팅 분석 및 실제 사례 토론 학회입니다.',
+    'clubImage': 'assets/images/cube.png',
+    'time': '매주 목요일 18:00',
+    'location': '본관 405호',
+  },
+];
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,42 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final Timer _bannerTimer;
   int _currentBannerIndex = 0;
 
-  final List<HomeDataMap> _bannerData = [
-    {
-      'type': 'banner',
-      'homeImage': 'assets/images/banner1.png',
-      'detailImage': 'assets/images/banner_detail1.png',
-      'title': '2026 동아리 연합 축제',
-      'date': '2026. 11. 3(화) 12:00-20:00',
-      'location': '신구대학교 운동장 · 국제관 앞 광장',
-      'participants': '중앙동아리 18팀 · 신구대생 누구나',
-      'shareUrl': 'shingu.club/banner/20261103/festival',
-      'tags': ['HelloWorld', '디포스', 'ORANGE', '아리아', '오프레임', '+13'],
-    },
-    {
-      'type': 'banner',
-      'homeImage': 'assets/images/banner2.png',
-      'detailImage': 'assets/images/banner_detail2.png',
-      'title': 'SW중심대학 연합 해커톤 2026',
-      'date': '2026. 10. 29 (토) 12:00-20:00',
-      'location': '신구대학교 남관 402호',
-      'participants': '신구대생 누구나',
-      'shareUrl': 'shingu.club/banner/20261029/hackathon',
-      'tags': <String>[],
-    },
-    {
-      'type': 'club',
-      'clubId': 2,
-      'isRecruiting': true,
-      'homeImage': 'assets/images/banner3.png',
-      'title': 'CUBE (큐브)',
-      'tag': '학술',
-      'desc': '경영·컨설팅 분석 및 실제 사례 토론 학회입니다.',
-      'clubImage': 'assets/images/cube.png',
-      'time': '매주 목요일 18:00',
-      'location': '본관 405호',
-    },
-  ];
+  List<HomeDataMap> get _bannerData => homeBannerData;
 
   void _onClubDataChanged() {
     if (mounted) {
@@ -329,7 +333,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               date: banner['date'].toString(),
                               location: banner['location'].toString(),
                               participants: banner['participants'].toString(),
-                              shareUrl: banner['shareUrl'].toString(),
+                              // 받은 사람이 누르면 이 배너가 바로 열리는 링크
+                              shareUrl: ShareService.link({
+                                'share': 'banner',
+                                'id': '$realIndex',
+                              }),
                               clubTags: tags,
                             ),
                           ),
@@ -837,8 +845,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(width: 8.0),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12.0),
+                        // 탐색 화면과 같은 동아리 프로필(로고) 사진 사용
                         child: _buildClubImage(
-                          club['image'].toString(),
+                          (club['logo'] ?? club['image']).toString(),
                           width: 48.0,
                           height: 48.0,
                           fit: BoxFit.cover,

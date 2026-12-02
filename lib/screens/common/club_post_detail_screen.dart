@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../config/app_role.dart';
 import '../../models/board_post_models.dart';
@@ -7,6 +6,7 @@ import '../../services/board_repository.dart';
 import '../../services/user_session.dart';
 import 'club_post_write_screen.dart';
 import '../../widgets/app_image.dart';
+import '../../services/share_service.dart';
 
 class ClubPostDetailScreen extends StatefulWidget {
   final int clubId;
@@ -415,15 +415,17 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
     });
   }
 
+  /// 폰 공유 창 (카톡·인스타 등). 받은 사람이 링크를 누르면 이 글이 바로 열림
   void _sharePost() {
-    final shareUrl =
-        'https://shingu.club/clubs/${widget.clubId}/posts/${_post.postId}';
-    Clipboard.setData(ClipboardData(text: shareUrl));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('게시글 링크가 클립보드에 복사되었습니다.'),
-        duration: Duration(seconds: 1),
-      ),
+    ShareService.share(
+      context,
+      title: _post.title,
+      message: '[${widget.clubName}] ${_post.title}',
+      url: ShareService.link({
+        'share': 'post',
+        'club': '${widget.clubId}',
+        'post': '${_post.postId}',
+      }),
     );
   }
 

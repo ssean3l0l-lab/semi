@@ -7,9 +7,13 @@ import 'screens/common/notification_screen.dart';
 import 'screens/common/my_page_screen.dart';
 import 'screens/common/onboarding_screen.dart';
 import 'services/auth_service.dart';
+import 'services/share_router.dart';
+import 'services/share_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // 공유 링크로 열었으면 기억해 뒀다가 로그인 후 그 글을 열어 줌
+  ShareService.captureFromUrl();
   runApp(const MyApp());
 }
 
@@ -73,6 +77,15 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 2; // 홈 화면을 기본으로 설정
+
+  @override
+  void initState() {
+    super.initState();
+    // 공유 링크로 들어왔다면 메인 화면이 뜬 뒤 그 글/배너/소식을 바로 열기
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ShareRouter.openPending(context);
+    });
+  }
 
   // 제작된 5개의 화면을 순서대로 리스트에 배치
   final List<Widget> _screens = const [

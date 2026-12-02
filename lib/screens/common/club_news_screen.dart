@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../config/app_role.dart';
+import '../../services/api_client.dart';
+import '../../services/club_repository.dart';
+import '../../services/news_repository.dart';
+import '../../services/share_service.dart';
 import 'club_news_comment_sheet.dart';
 import 'club_news_photo_picker_screen.dart';
 import '../../widgets/app_image.dart';
@@ -10,6 +13,10 @@ class ClubNewsScreen extends StatefulWidget {
   final String clubName;
   final String clubLogo;
   final bool? isPresident;
+  final int? clubId;
+
+  /// 공유 링크로 들어왔을 때 맨 위에 보여 줄 소식 번호
+  final int? focusNewsId;
 
   // AppRole.isPresident와 동기화
   static bool get isPresidentMode => AppRole.isPresident;
@@ -20,55 +27,14 @@ class ClubNewsScreen extends StatefulWidget {
     required this.clubName,
     this.clubLogo = 'assets/images/logo-dforce.png',
     this.isPresident,
+    this.clubId,
+    this.focusNewsId,
   });
 
   bool get effectiveIsPresident => isPresident ?? AppRole.isPresident;
 
-  static final List savedNewsList = [
-    {
-      'clubName': '디포스',
-      'isPinned': false,
-      'timeAgo': '12분 전',
-      'image': ['assets/images/news1.png', 'assets/images/news2.png'],
-      'content': '🔥 오늘자 중앙동아리 신입 부원 1차 오리엔테이션 현장! 다들 너무 잘 춰서 깜짝 놀랐습니다. 이번 주 금요일 버스킹도 기대해 주세요! ✨',
-      'likes': 23,
-      'isLiked': false,
-      'shareUrl': 'shingu.club/feed/d-force/241015',
-      'comments': [
-        {
-          'commentId': 1,
-          'userId': 2001,
-          'authorName': '이수민',
-          'isAnonymous': false,
-          'timeAgo': '10분 전',
-          'content': '현장 분위기 정말 좋았어요! 금요일 버스킹도 꼭 보러 갈게요 🙌',
-          'likeCount': 1,
-          'isLiked': false,
-        },
-        {
-          'commentId': 2,
-          'userId': 2002,
-          'authorName': '박지훈',
-          'isAnonymous': false,
-          'timeAgo': '8분 전',
-          'content': '신입 부원분들 벌써 합이 너무 좋네요. 디포스 파이팅!',
-          'likeCount': 0,
-          'isLiked': false,
-        },
-      ],
-    },
-    {
-      'clubName': '디포스',
-      'isPinned': false,
-      'timeAgo': '3시간 전',
-      'image': 'assets/images/news2.png',
-      'content': '이번 주 버스킹 라인업 공개합니다! 다들 연습 열심히 하고 있으니 금요일에 만나요 🙌',
-      'likes': 19,
-      'isLiked': false,
-      'shareUrl': 'shingu.club/feed/d-force/241014',
-      'comments': [],
-    },
-  ];
+  /// 동아리 소식 목록 (서버에서 받은 값으로 NewsRepository가 채움)
+  static final List savedNewsList = [];
 
   static List getPostsForClub(String clubName) {
     final posts = savedNewsList
@@ -86,39 +52,42 @@ class ClubNewsScreen extends StatefulWidget {
     return posts;
   }
 
-  static void ensureClubInitialized(String clubName, List? seedImages) {
-    final exists = savedNewsList.any((post) => post['clubName'] == clubName);
-    if (exists) return;
-
-    final List<String> imagesToSeed =
-        (seedImages != null && seedImages.isNotEmpty)
-        ? seedImages.map((e) => e.toString()).toList()
-        : [
-            'assets/images/news1.png',
-            'assets/images/news2.png',
-            'assets/images/banner_helloworld.png',
-          ];
-
-    for (int i = 0; i < imagesToSeed.length; i++) {
-      savedNewsList.add({
-        'clubName': clubName,
-        'isPinned': false,
-        'timeAgo': '${i + 1}일 전',
-        'image': imagesToSeed[i],
-        'content': '$clubName 동아리 활동 소식 ${i + 1}입니다. 많은 관심 부탁드립니다! ✨',
-        'likes': 10 + i,
-        'isLiked': false,
-        'shareUrl': 'shingu.club/feed/$clubName/${i + 1}',
-        'comments': [],
-      });
-    }
-  }
+  /// (예전 가짜 데이터용) 이제는 서버에서 받아오므로 아무것도 하지 않음
+  static void ensureClubInitialized(String clubName, List? seedImages) {}
 
   @override
   State<ClubNewsScreen> createState() => _ClubNewsScreenState();
 }
 
 class _ClubNewsScreenState extends State<ClubNewsScreen> {
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  /// 서버에서 이 동아리 소식 받아오기
+  Future<void> _load() async {
+    try {
+      await NewsRepository.instance.loadClub(
+        widget.clubName,
+        clubId: widget.clubId,
+      );
+    } catch (e) {
+      _snack('소식을 불러오지 못했어요: $e');
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _navigateAndAddNewPost() async {
     final result = await Navigator.push(
       context,
@@ -164,18 +133,16 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
             child: const Text('취소', style: TextStyle(color: Color(0xFF9E9E9E))),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              setState(() {
-                if (!currentlyPinned) {
-                  for (final item in ClubNewsScreen.savedNewsList) {
-                    if (item['clubName'] == widget.clubName) {
-                      item['isPinned'] = false;
-                    }
-                  }
-                }
-                post['isPinned'] = !currentlyPinned;
-              });
+              try {
+                await NewsRepository.instance.togglePin(widget.clubName, post);
+              } on ApiException catch (e) {
+                _snack(e.message);
+                return;
+              }
+              if (!mounted) return;
+              setState(() {});
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
@@ -216,11 +183,16 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
             child: const Text('취소', style: TextStyle(color: Color(0xFF9E9E9E))),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              setState(() {
-                ClubNewsScreen.savedNewsList.remove(post);
-              });
+              try {
+                await NewsRepository.instance.delete(widget.clubName, post);
+              } on ApiException catch (e) {
+                _snack(e.message);
+                return;
+              }
+              if (!mounted) return;
+              setState(() {});
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('게시물이 삭제되었습니다.'),
@@ -258,6 +230,7 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
               ? map['likeCount'] as int
               : (map['isLiked'] == true ? 1 : 0),
           'isLiked': map['isLiked'] == true,
+          'isDeleted': map['isDeleted'] == true,
         };
       }
       return {
@@ -287,164 +260,69 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
           post['comments'] = updatedComments;
         });
       },
+      // 댓글 작성·삭제·좋아요는 서버에 저장하고, 서버가 돌려준 최신 목록으로 갱신
+      onAdd: (content, isAnonymous, parentId) => NewsRepository.instance
+          .addComment(
+            post,
+            content: content,
+            isAnonymous: isAnonymous,
+            parentCommentId: parentId,
+          )
+          .then(_normalizeComments),
+      onDelete: (commentId) => NewsRepository.instance
+          .deleteComment(post, commentId)
+          .then(_normalizeComments),
+      onLike: (commentId) => NewsRepository.instance
+          .likeComment(post, commentId)
+          .then(_normalizeComments),
     );
   }
 
-  void _showShareBottomSheet(BuildContext context, String shareUrl) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24.0, 12.0, 24.0, 28.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36.0,
-                height: 4.0,
-                margin: const EdgeInsets.only(bottom: 16.0),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE0E0E0),
-                  borderRadius: BorderRadius.circular(2.0),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '게시물 공유',
-                    style: TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 22,
-                      color: Color(0xFF191919),
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16.0),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0,
-                  vertical: 10.0,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F7F7),
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: const Color(0xFFEEEEEE)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        shareUrl,
-                        style: const TextStyle(
-                          fontSize: 13.0,
-                          color: Color(0xFF757575),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: shareUrl));
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('게시물 링크가 복사되었습니다.'),
-                            duration: Duration(seconds: 1),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12.0,
-                          vertical: 6.0,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F8E9),
-                          borderRadius: BorderRadius.circular(8.0),
-                        ),
-                        child: const Text(
-                          '링크 복사',
-                          style: TextStyle(
-                            fontSize: 12.0,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF8CC63F),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24.0),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildShareIcon(
-                    Icons.camera_alt,
-                    '인스타그램',
-                    const Color(0xFFE1306C),
-                  ),
-                  _buildShareIcon(
-                    Icons.chat_bubble,
-                    '카카오톡',
-                    const Color(0xFFFFEB3B),
-                  ),
-                  _buildShareIcon(Icons.link, '링크 복사', const Color(0xFF555555)),
-                  _buildShareIcon(
-                    Icons.facebook,
-                    'Facebook',
-                    const Color(0xFF1877F2),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+  /// 폰 공유 창 (카톡·인스타 등). 받은 사람이 링크를 누르면 이 소식이 바로 열림
+  void _sharePost(Map post) {
+    final clubId = NewsRepository.instance.clubIdOf(
+      widget.clubName,
+      clubId: widget.clubId,
     );
-  }
-
-  Widget _buildShareIcon(IconData icon, String label, Color color) {
-    return Column(
-      children: [
-        Container(
-          width: 52.0,
-          height: 52.0,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: color, size: 24.0),
-        ),
-        const SizedBox(height: 8.0),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.0, color: Color(0xFF757575)),
-        ),
-      ],
+    final newsId = post['newsId'];
+    if (clubId == null || newsId == null) {
+      _snack('공유할 수 없는 소식이에요.');
+      return;
+    }
+    final content = (post['content'] ?? '').toString().trim();
+    final preview = content.length > 40
+        ? '${content.substring(0, 40)}…'
+        : content;
+    ShareService.share(
+      context,
+      title: '${widget.clubName} 소식',
+      message: '[${widget.clubName} 소식] $preview',
+      url: ShareService.link({
+        'share': 'news',
+        'club': '$clubId',
+        'news': '$newsId',
+      }),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool canManage = widget.effectiveIsPresident;
+    // 이 동아리의 회장일 때만 글쓰기·고정·삭제 (다른 동아리 회장이어도 여기선 회원)
+    final int? clubId = NewsRepository.instance.clubIdOf(
+      widget.clubName,
+      clubId: widget.clubId,
+    );
+    final bool canManage = clubId != null
+        ? ClubRepository.instance.isPresidentOf(clubId)
+        : widget.effectiveIsPresident;
     final clubPosts = ClubNewsScreen.getPostsForClub(widget.clubName);
+    // 공유받은 소식은 맨 위로
+    if (widget.focusNewsId != null) {
+      final i = clubPosts.indexWhere(
+        (p) => p['newsId']?.toString() == widget.focusNewsId.toString(),
+      );
+      if (i > 0) clubPosts.insert(0, clubPosts.removeAt(i));
+    }
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -466,7 +344,11 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
         centerTitle: false,
         titleSpacing: 0,
       ),
-      body: clubPosts.isEmpty
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
+            )
+          : clubPosts.isEmpty
           ? const Center(
               child: Text(
                 '등록된 동아리 소식이 없습니다.',
@@ -488,10 +370,7 @@ class _ClubNewsScreenState extends State<ClubNewsScreen> {
                   clubLogo: widget.clubLogo,
                   isPresident: canManage,
                   onShowComments: () => _showCommentsBottomSheet(context, post),
-                  onShowShare: () => _showShareBottomSheet(
-                    context,
-                    post['shareUrl'].toString(),
-                  ),
+                  onShowShare: () => _sharePost(post),
                   onPinToggle: () => _showPinConfirmDialog(post),
                   onDelete: () => _showDeleteConfirmDialog(post),
                 );
@@ -547,9 +426,13 @@ class _PostItemState extends State<_PostItem> {
     final int commentCount = (post['comments'] as List).length;
     final dynamic imageInfo = post['image'];
 
-    final List<String> images = imageInfo is List
+    final List<String> rawImages = imageInfo is List
         ? imageInfo.map((e) => e.toString()).toList()
-        : [imageInfo.toString()];
+        : [if (imageInfo != null) imageInfo.toString()];
+    // 사진 없는 소식이면 동아리 로고를 대신 보여줌
+    final List<String> images = rawImages.where((e) => e.isNotEmpty).isEmpty
+        ? [widget.clubLogo]
+        : rawImages.where((e) => e.isNotEmpty).toList();
     final bool isMultiImage = images.length > 1;
 
     return Column(
@@ -755,6 +638,13 @@ class _PostItemState extends State<_PostItem> {
               // 본인 작성 게시물 포함 좋아요 허용
               GestureDetector(
                 onTap: () {
+                  // 바로 화면에 반영하고 서버에 저장 (실패하면 서버 값으로 되돌아감)
+                  NewsRepository.instance
+                      .toggleLike(post)
+                      .then((_) {
+                        if (mounted) setState(() {});
+                      })
+                      .catchError((_) {});
                   setState(() {
                     post['isLiked'] = !isLiked;
                     post['likes'] = isLiked ? likeCount - 1 : likeCount + 1;

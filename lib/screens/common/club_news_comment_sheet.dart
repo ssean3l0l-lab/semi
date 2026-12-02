@@ -68,16 +68,29 @@ class ClubNewsCommentItem {
   }
 }
 
+/// 서버에 댓글을 저장하는 함수들 (돌려주는 값: 서버 기준 최신 댓글 목록)
+typedef NewsCommentAdd =
+    Future<List> Function(String content, bool isAnonymous, int? parentId);
+typedef NewsCommentAction = Future<List> Function(int commentId);
+
 class ClubNewsCommentSheet extends StatefulWidget {
   final String postAuthorName;
   final List rawComments;
   final void Function(List) onCommentsChanged;
+
+  /// 넘겨주면 서버에 저장하고 서버가 돌려준 목록으로 갱신, 없으면 화면 안에서만 바뀜
+  final NewsCommentAdd? onAdd;
+  final NewsCommentAction? onDelete;
+  final NewsCommentAction? onLike;
 
   const ClubNewsCommentSheet({
     super.key,
     required this.postAuthorName,
     required this.rawComments,
     required this.onCommentsChanged,
+    this.onAdd,
+    this.onDelete,
+    this.onLike,
   });
 
   static Future<void> show(
@@ -85,6 +98,9 @@ class ClubNewsCommentSheet extends StatefulWidget {
     required String postAuthorName,
     required List rawComments,
     required void Function(List) onCommentsChanged,
+    NewsCommentAdd? onAdd,
+    NewsCommentAction? onDelete,
+    NewsCommentAction? onLike,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -97,6 +113,9 @@ class ClubNewsCommentSheet extends StatefulWidget {
         postAuthorName: postAuthorName,
         rawComments: rawComments,
         onCommentsChanged: onCommentsChanged,
+        onAdd: onAdd,
+        onDelete: onDelete,
+        onLike: onLike,
       ),
     );
   }
@@ -178,6 +197,27 @@ class _ClubNewsCommentSheetState extends State<ClubNewsCommentSheet> {
     widget.onCommentsChanged(_comments.map((c) => c.toMap()).toList());
   }
 
+  /// 서버 결과로 댓글 목록 교체 (실패하면 안내만 하고 그대로 둠)
+  Future<void> _runServer(Future<List> Function() action) async {
+    try {
+      final fresh = await action();
+      if (!mounted) return;
+      setState(() {
+        _comments = fresh
+            .whereType<Map>()
+            .map(ClubNewsCommentItem.fromMap)
+            .toList();
+        _replyingToComment = null;
+      });
+      _syncToParent();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('댓글을 저장하지 못했어요: $e')));
+    }
+  }
+
   Future<bool> _confirmDeleteComment() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -243,6 +283,14 @@ class _ClubNewsCommentSheetState extends State<ClubNewsCommentSheet> {
         : (_replyingToComment!.parentCommentId ??
               _replyingToComment!.commentId);
 
+    final onAdd = widget.onAdd;
+    if (onAdd != null) {
+      _commentController.clear();
+      _commentFocusNode.unfocus();
+      _runServer(() => onAdd(text, _isCommentAnonymous, targetParentId));
+      return;
+    }
+
     final newComment = ClubNewsCommentItem(
       commentId: DateTime.now().microsecondsSinceEpoch,
       parentCommentId: targetParentId,
@@ -264,6 +312,11 @@ class _ClubNewsCommentSheetState extends State<ClubNewsCommentSheet> {
 
   void _toggleCommentLike(ClubNewsCommentItem comment) {
     if (comment.isDeleted) return;
+    final onLike = widget.onLike;
+    if (onLike != null) {
+      _runServer(() => onLike(comment.commentId));
+      return;
+    }
     setState(() {
       if (comment.isLiked) {
         comment.isLiked = false;
@@ -280,6 +333,12 @@ class _ClubNewsCommentSheetState extends State<ClubNewsCommentSheet> {
     if (!_isOwnComment(comment) || comment.isDeleted) return;
     final confirmed = await _confirmDeleteComment();
     if (!confirmed || !mounted) return;
+
+    final onDelete = widget.onDelete;
+    if (onDelete != null) {
+      await _runServer(() => onDelete(comment.commentId));
+      return;
+    }
 
     final hasActiveReplies = _comments.any(
       (c) => c.parentCommentId == comment.commentId && !c.isDeleted,

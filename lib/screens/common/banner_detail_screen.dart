@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../services/share_service.dart';
 import '../../widgets/app_image.dart';
 
 class BannerDetailScreen extends StatelessWidget {
@@ -22,157 +22,8 @@ class BannerDetailScreen extends StatelessWidget {
     this.clubTags,
   });
 
-  void _showShareBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '공유',
-                    style: TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF191919),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 20,
-                      color: Color(0xFF757575),
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16.0),
-
-              // 링크 복사 박스
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0,
-                  vertical: 12.0,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F7F7),
-                  borderRadius: BorderRadius.circular(12.0),
-                  border: Border.all(color: const Color(0xFFEEEEEE)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        shareUrl,
-                        style: const TextStyle(
-                          fontSize: 13.0,
-                          color: Color(0xFF757575),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: shareUrl));
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('링크가 복사되었습니다.'),
-                            duration: Duration(seconds: 1),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        '링크 복사',
-                        style: TextStyle(
-                          fontSize: 13.0,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF8CC63F),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24.0),
-
-              // SNS 공유 채널 목록
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildShareIcon(
-                      Icons.camera_alt,
-                      '인스타그램',
-                      const Color(0xFFE1306C),
-                    ),
-                    const SizedBox(width: 16.0),
-                    _buildShareIcon(
-                      Icons.chat_bubble,
-                      '카카오톡',
-                      const Color(0xFFFFEB3B),
-                    ),
-                    const SizedBox(width: 16.0),
-                    _buildShareIcon(
-                      Icons.link,
-                      '링크 복사',
-                      const Color(0xFF757575),
-                    ),
-                    const SizedBox(width: 16.0),
-                    _buildShareIcon(
-                      Icons.facebook,
-                      'Facebook',
-                      const Color(0xFF1877F2),
-                    ),
-                    const SizedBox(width: 16.0),
-                    _buildShareIcon(Icons.close, 'X', const Color(0xFF000000)),
-                    const SizedBox(width: 16.0),
-                    _buildShareIcon(
-                      Icons.message,
-                      'SMS',
-                      const Color(0xFF4CAF50),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16.0),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildShareIcon(IconData icon, String label, Color color) {
-    return Column(
-      children: [
-        Container(
-          width: 52.0,
-          height: 52.0,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: color, size: 24.0),
-        ),
-        const SizedBox(height: 8.0),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.0, color: Color(0xFF757575)),
-        ),
-      ],
-    );
+  void _share(BuildContext context) {
+    ShareService.share(context, title: title, url: shareUrl);
   }
 
   @override
@@ -193,7 +44,7 @@ class BannerDetailScreen extends StatelessWidget {
               color: Colors.black,
               size: 22,
             ),
-            onPressed: () => _showShareBottomSheet(context),
+            onPressed: () => _share(context),
           ),
         ],
       ),

@@ -5,6 +5,7 @@ import '../../models/ledger_models.dart';
 import '../../services/club_repository.dart';
 import '../../services/ledger_repository.dart';
 import '../../services/api_client.dart';
+import '../../widgets/app_image.dart';
 
 class ClubLedgerWriteScreen extends StatefulWidget {
   final int clubId;
@@ -344,6 +345,55 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
                           ),
                         ),
                       ),
+                      // 영수증 AI로 채웠으면 증빙 영수증 사진 미리보기 (저장할 때 같이 저장됨)
+                      if (_proofImg != null) ...[
+                        const SizedBox(height: 12.0),
+                        Container(
+                          padding: const EdgeInsets.all(10.0),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F8E9),
+                            borderRadius: BorderRadius.circular(10.0),
+                          ),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6.0),
+                                child: appImage(
+                                  _proofImg!,
+                                  width: 44.0,
+                                  height: 56.0,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.receipt_long,
+                                    color: Color(0xFF8CC63F),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10.0),
+                              const Expanded(
+                                child: Text(
+                                  '증빙 영수증이 첨부됐어요.\n저장하면 장부에 같이 저장돼요.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: Color(0xFF4B5563),
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '첨부 빼기',
+                                onPressed: () =>
+                                    setState(() => _proofImg = null),
+                                icon: const Icon(
+                                  Icons.close,
+                                  size: 18.0,
+                                  color: Color(0xFF9E9E9E),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24.0),
                     ] else
                       const SizedBox(height: 36.0),

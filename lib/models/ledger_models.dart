@@ -42,6 +42,9 @@ class ClubLedgerEntryModel {
   final String title;
   final DateTime createdAt;
 
+  /// 증빙 영수증 사진 주소 (영수증 AI로 등록했을 때)
+  final String? proofImg;
+
   const ClubLedgerEntryModel({
     required this.ledgerId,
     required this.clubId,
@@ -51,6 +54,7 @@ class ClubLedgerEntryModel {
     required this.amount,
     required this.title,
     required this.createdAt,
+    this.proofImg,
   });
 
   bool get isIncome => type == LedgerEntryType.income;
@@ -102,6 +106,9 @@ class ClubLedgerEntryModel {
       createdAt:
           DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
+      proofImg: (json['proof_img']?.toString().isNotEmpty ?? false)
+          ? json['proof_img'].toString()
+          : null,
     );
   }
 

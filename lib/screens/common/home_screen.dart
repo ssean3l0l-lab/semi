@@ -74,6 +74,10 @@ class _HomeScreenState extends State<HomeScreen> {
     MyClubsScreen.clubsNotifier.addListener(_onClubDataChanged);
     ClubRepository.instance.addListener(_onClubDataChanged);
 
+    if (ClubRepository.instance.getRecommendedClubs().isEmpty) {
+      ClubRepository.instance.fetchClubs().catchError((_) => <ClubModel>[]);
+    }
+
     _bannerPageController = PageController(
       initialPage: _bannerData.length * 1000,
     );
@@ -97,6 +101,38 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  /// 로컬 에셋과 백엔드 네트워크 URL 이미지를 모두 지원하는 헬퍼
+  Widget _buildClubImage(
+    String path, {
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.cover,
+    required WidgetBuilder fallbackBuilder,
+  }) {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) {
+      return Builder(builder: fallbackBuilder);
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return Image.network(
+        trimmed,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (context, error, stackTrace) =>
+            Builder(builder: fallbackBuilder),
+      );
+    }
+    return Image.asset(
+      trimmed,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (context, error, stackTrace) =>
+          Builder(builder: fallbackBuilder),
+    );
+  }
+
   /// 수정된 동아리명·소개·정기모임·모집상태를 저장소에서 실시간 조회
   HomeDataMap _resolveLatestClubMap(HomeDataMap raw) {
     final int? clubId = raw['clubId'] as int?;
@@ -116,6 +152,11 @@ class _HomeScreenState extends State<HomeScreen> {
       'location': cached.location,
       'isRecruiting': cached.isRecruiting,
       'memberCount': cached.memberCount,
+      if (cached.logoUrl.isNotEmpty) 'logo': cached.logoUrl,
+      if (cached.bannerUrl.isNotEmpty || cached.logoUrl.isNotEmpty)
+        'image': cached.bannerUrl.isNotEmpty
+            ? cached.bannerUrl
+            : cached.logoUrl,
     };
   }
 
@@ -294,10 +335,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                       }
                     },
-                    child: Image.asset(
+                    child: _buildClubImage(
                       banner['homeImage'].toString(),
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
+                      fallbackBuilder: (context) => Container(
                         color: const Color(0xFFDCEBC2),
                         child: Center(
                           child: Text(
@@ -411,27 +452,26 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14.0),
-                          child: Image.asset(
+                          child: _buildClubImage(
                             logo,
                             width: 64.0,
                             height: 64.0,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Container(
-                                  width: 64.0,
-                                  height: 64.0,
-                                  color: const Color(0xFF263238),
-                                  child: Center(
-                                    child: Text(
-                                      clubName,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 10,
-                                      ),
-                                    ),
+                            fallbackBuilder: (context) => Container(
+                              width: 64.0,
+                              height: 64.0,
+                              color: const Color(0xFF263238),
+                              child: Center(
+                                child: Text(
+                                  clubName,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 10,
                                   ),
                                 ),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 14.0),
@@ -498,7 +538,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildAiRecommendedSection() {
     final latestSurvey = ClubRepository.instance.latestSurvey;
-    final recommendations = ClubRepository.instance.getRecommendedClubs();
+    final recommendations = ClubRepository.instance.getRecommendedClubs(
+      limit: 4,
+    );
 
     // 설문 참여 여부와 관계없이 동일한 ClubModel(bannerUrl 포함)을 사용해 카드 디자인 통일 및 4개 제한
     final List<HomeDataMap> recommendedClubs = recommendations.isNotEmpty
@@ -595,26 +637,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: const BorderRadius.vertical(
                           top: Radius.circular(16.0),
                         ),
-                        child: Image.asset(
+                        child: _buildClubImage(
                           club['image'].toString(),
                           height: 104.0,
                           width: double.infinity,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
-                                height: 104.0,
-                                color: Color(0xFFE8F5E9 + (index * 0x1100)),
-                                child: Center(
-                                  child: Text(
-                                    club['title'].toString(),
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.black38,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
+                          fallbackBuilder: (context) => Container(
+                            height: 104.0,
+                            color: Color(0xFFE8F5E9 + (index * 0x1100)),
+                            child: Center(
+                              child: Text(
+                                club['title'].toString(),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.black38,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
+                            ),
+                          ),
                         ),
                       ),
                       Padding(
@@ -795,28 +836,27 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(width: 8.0),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12.0),
-                        child: Image.asset(
+                        child: _buildClubImage(
                           club['image'].toString(),
                           width: 48.0,
                           height: 48.0,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
-                                width: 48.0,
-                                height: 48.0,
-                                color: const Color(0xFFECEFF1),
-                                child: Center(
-                                  child: Text(
-                                    club['title'].toString(),
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 8,
-                                      color: Colors.black38,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
+                          fallbackBuilder: (context) => Container(
+                            width: 48.0,
+                            height: 48.0,
+                            color: const Color(0xFFECEFF1),
+                            child: Center(
+                              child: Text(
+                                club['title'].toString(),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 8,
+                                  color: Colors.black38,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 14.0),
@@ -927,12 +967,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14.0),
-                    child: Image.asset(
+                    child: _buildClubImage(
                       cubeClub['image'].toString(),
                       width: 64.0,
                       height: 64.0,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
+                      fallbackBuilder: (context) => Container(
                         width: 64.0,
                         height: 64.0,
                         color: const Color(0xFFE0F2F1),

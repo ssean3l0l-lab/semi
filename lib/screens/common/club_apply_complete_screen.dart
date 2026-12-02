@@ -3,19 +3,19 @@ import 'package:flutter/material.dart';
 class ClubApplyCompleteScreen extends StatelessWidget {
   final String clubName;
 
-  ClubApplyCompleteScreen({super.key, required this.clubName}) {
-    // 생성 시점의 실제 현재 시각 포맷팅 (예: 11월 13일 17:41)
-    final now = DateTime.now();
-    _formattedDate =
-        '${now.month}월 ${now.day}일 ${_twoDigits(now.hour)}:${_twoDigits(now.minute)}';
-  }
-
-  late final String _formattedDate;
+  const ClubApplyCompleteScreen({super.key, required this.clubName});
 
   String _twoDigits(int n) => n.toString().padLeft(2, '0');
 
+  String _formatCurrentDate() {
+    final now = DateTime.now();
+    return '${now.month}월 ${now.day}일 ${_twoDigits(now.hour)}:${_twoDigits(now.minute)}';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final formattedDate = _formatCurrentDate();
+
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFA),
       appBar: AppBar(
@@ -31,7 +31,7 @@ class ClubApplyCompleteScreen extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // 첨부하신 UI 스타일의 이중 원형 체크 아이콘 반영
+                  // 이중 원형 체크 아이콘
                   Container(
                     width: 72.0,
                     height: 72.0,
@@ -76,7 +76,7 @@ class ClubApplyCompleteScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 40.0),
 
-                  // 첨부하신 UI 스타일의 영수증 형태 상세 내역 카드 반영
+                  // 영수증 형태 상세 내역 카드
                   Container(
                     padding: const EdgeInsets.all(20.0),
                     decoration: BoxDecoration(
@@ -84,7 +84,7 @@ class ClubApplyCompleteScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(16.0),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.03),
+                          color: Colors.black.withValues(alpha: 0.03),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -105,9 +105,9 @@ class ClubApplyCompleteScreen extends StatelessWidget {
                           padding: EdgeInsets.symmetric(vertical: 16.0),
                           child: Divider(height: 1.0, color: Color(0xFFEEEEEE)),
                         ),
-                        Row(
+                        const Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
+                          children: [
                             Text(
                               '접수 번호',
                               style: TextStyle(
@@ -137,7 +137,7 @@ class ClubApplyCompleteScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              _formattedDate, // 시스템 현 시각 자동 입력
+                              formattedDate,
                               style: const TextStyle(
                                 fontSize: 13.0,
                                 fontWeight: FontWeight.bold,

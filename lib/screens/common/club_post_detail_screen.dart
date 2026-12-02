@@ -6,6 +6,7 @@ import '../../models/board_post_models.dart';
 import '../../services/board_repository.dart';
 import '../../services/user_session.dart';
 import 'club_post_write_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubPostDetailScreen extends StatefulWidget {
   final int clubId;
@@ -842,7 +843,7 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
                                 padding: const EdgeInsets.only(bottom: 10.0),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(12.0),
-                                  child: Image.asset(
+                                  child: appImage(
                                     img.fileUrl,
                                     width: double.infinity,
                                     height: 200.0,

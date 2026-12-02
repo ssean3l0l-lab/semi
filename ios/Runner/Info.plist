@@ -66,5 +66,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- http 서버(AWS 3.27.59.33, 맥의 localhost)와 통신 허용 -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<!-- 게시판에 사진 첨부할 때 갤러리 접근 -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>게시글에 사진을 첨부하려면 사진 보관함 접근이 필요해요.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>사진을 찍어 게시글에 첨부하려면 카메라 접근이 필요해요.</string>
 </dict>
 </plist>

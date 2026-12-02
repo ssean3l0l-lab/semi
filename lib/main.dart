@@ -6,8 +6,11 @@ import 'screens/common/home_screen.dart';
 import 'screens/common/notification_screen.dart';
 import 'screens/common/my_page_screen.dart';
 import 'screens/common/onboarding_screen.dart';
+import 'screens/common/login_screen.dart';
+import 'services/auth_service.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -25,6 +28,38 @@ class MyApp extends StatelessWidget {
         primaryColor: const Color(0xFF8CC63F),
       ),
       home: const OnboardingScreen(),
+    );
+  }
+}
+
+/// 앱 시작 화면: 저장된 로그인이 있으면 메인, 없으면 학교 이메일 로그인 화면
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  late final Future<bool> _restore = AuthService.instance.restoreSession();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _restore,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            backgroundColor: Colors.white,
+            body: Center(
+              child: CircularProgressIndicator(color: Color(0xFF8CC63F)),
+            ),
+          );
+        }
+        return snapshot.data == true
+            ? const MainNavigationScreen()
+            : const LoginScreen();
+      },
     );
   }
 }

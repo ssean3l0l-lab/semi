@@ -31,13 +31,17 @@ class _BoardScreenState extends State<BoardScreen> {
   }
 
   Future<void> _loadBoards() async {
-    final BoardSummaryList data = await ClubRepository.instance
-        .fetchMyBoardSummaries();
-    if (!mounted) return;
-    setState(() {
-      _boardList = data;
-      _isLoading = false;
-    });
+    try {
+      final BoardSummaryList data = await ClubRepository.instance
+          .fetchMyBoardSummaries();
+      if (!mounted) return;
+      setState(() {
+        _boardList = data;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Widget _buildClubLogo(String path) {

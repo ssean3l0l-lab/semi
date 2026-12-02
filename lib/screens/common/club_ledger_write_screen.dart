@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_role.dart';
 import '../../models/ledger_models.dart';
+import '../../services/club_repository.dart';
 import '../../services/ledger_repository.dart';
 
 class ClubLedgerWriteScreen extends StatefulWidget {
@@ -30,7 +31,10 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
   String _amountDigits = '';
   bool _isSaving = false;
 
-  bool get _effectiveIsPresident => widget.isPresident ?? AppRole.isPresident;
+  bool get _effectiveIsPresident =>
+      widget.isPresident ??
+      (ClubRepository.instance.isPresidentOf(widget.clubId) ||
+          AppRole.isPresident);
 
   int get _parsedAmount => int.tryParse(_amountDigits) ?? 0;
 
@@ -169,39 +173,50 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
       _isSaving = true;
     });
 
-    final pickedDate = _selectedDate!;
-    final entry = ClubLedgerEntryModel(
-      ledgerId: 0,
-      clubId: widget.clubId,
-      createdByUserId: widget.currentUserId,
-      type: _selectedType,
-      transactionDate: DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-      ),
-      amount: _parsedAmount,
-      title: _titleController.text.trim(),
-      createdAt: DateTime.now(),
-    );
+    try {
+      final pickedDate = _selectedDate!;
+      final entry = ClubLedgerEntryModel(
+        ledgerId: 0,
+        clubId: widget.clubId,
+        createdByUserId: widget.currentUserId,
+        type: _selectedType,
+        transactionDate: DateTime(
+          pickedDate.year,
+          pickedDate.month,
+          pickedDate.day,
+        ),
+        amount: _parsedAmount,
+        title: _titleController.text.trim(),
+        createdAt: DateTime.now(),
+      );
 
-    final created = await LedgerRepository.instance.createLedgerEntry(
-      entry,
-      isPresident: _effectiveIsPresident,
-    );
+      final created = await LedgerRepository.instance.createLedgerEntry(
+        entry,
+        isPresident: _effectiveIsPresident,
+      );
 
-    if (!mounted) return;
-    setState(() {
-      _isSaving = false;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('장부 내역이 저장되었습니다.'),
-        duration: Duration(seconds: 1),
-      ),
-    );
-    Navigator.pop(context, created);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('장부 내역이 저장되었습니다.'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      Navigator.pop(context, created);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('장부 내역 저장에 실패했습니다. 네트워크 상태를 확인한 후 다시 시도해 주세요.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
   }
 
   Widget _buildTypeTab(LedgerEntryType type) {
@@ -508,7 +523,7 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
   }
 }
 
-/// 첨부 시안 기반 영수증 스캔 바텀시트 (카메라/갤러리 권한 및 AI 분석 연동 구조)
+/// 영수증 스캔 바텀시트 (카메라/갤러리 권한 및 AI 분석 연동)
 class _ReceiptScanBottomSheet extends StatefulWidget {
   final int clubId;
   final bool isPresident;
@@ -529,12 +544,14 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
   PickedReceiptImage? _pickedReceipt;
   bool _isPicking = false;
   bool _isAnalyzing = false;
+  String? _statusMessage;
 
   Future<void> _handleSelectSource(ReceiptImageSource source) async {
     if (_isPicking || _isAnalyzing) return;
 
     setState(() {
       _isPicking = true;
+      _statusMessage = null;
     });
 
     try {
@@ -550,20 +567,14 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
           _pickedReceipt = picked;
         }
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _isPicking = false;
+        _statusMessage = source == ReceiptImageSource.camera
+            ? '카메라 권한이 필요합니다. 기기 설정에서 카메라 접근을 허용해 주세요.'
+            : '사진첩 접근 권한이 필요합니다. 기기 설정에서 사진 접근을 허용해 주세요.';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            source == ReceiptImageSource.camera
-                ? '카메라 권한이 필요합니다. 설정에서 권한을 허용해 주세요.'
-                : '사진첩 접근 권한이 필요합니다. 설정에서 권한을 허용해 주세요.',
-          ),
-        ),
-      );
     }
   }
 
@@ -573,6 +584,7 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
 
     setState(() {
       _isAnalyzing = true;
+      _statusMessage = null;
     });
 
     try {
@@ -588,10 +600,8 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
       if (!mounted) return;
       setState(() {
         _isAnalyzing = false;
+        _statusMessage = '영수증 분석에 실패했습니다. 영수증이 선명하게 보이도록 다시 시도해 주세요.';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('영수증 분석에 실패했습니다. 다시 시도해 주세요.')),
-      );
     }
   }
 
@@ -744,6 +754,31 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
               ),
             ),
 
+            if (_statusMessage != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14.0,
+                    vertical: 10.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3F3),
+                    borderRadius: BorderRadius.circular(10.0),
+                    border: Border.all(color: const Color(0xFFFFCDD2)),
+                  ),
+                  child: Text(
+                    _statusMessage!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFFD32F2F),
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ),
+
             // 중앙 콘텐츠 영역
             Expanded(
               child: Center(
@@ -854,7 +889,7 @@ class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
   }
 }
 
-/// 첨부한 두 번째 이미지 기반 금액 입력 커스텀 시트
+/// 금액 입력 커스텀 시트
 class AmountInputBottomSheet extends StatefulWidget {
   final String initialDigits;
   final ValueChanged<String> onChanged;

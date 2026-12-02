@@ -35,17 +35,29 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
     super.dispose();
   }
 
+  // 저장소가 바뀌면 다시 요청하지 않고 저장소에 있는 최신 목록으로 갱신 (요청 무한 반복 방지)
   void _onClubDataChanged() {
-    _loadApplicationStatuses();
+    if (!mounted) return;
+    setState(() {
+      _allStatuses = ClubRepository.instance.cachedMyStatuses.toList();
+    });
   }
 
   Future<void> _loadApplicationStatuses() async {
-    final data = await ClubRepository.instance.fetchMyApplicationStatuses();
-    if (!mounted) return;
-    setState(() {
-      _allStatuses = data;
-      _isLoading = false;
-    });
+    try {
+      final data = await ClubRepository.instance.fetchMyApplicationStatuses();
+      if (!mounted) return;
+      setState(() {
+        _allStatuses = data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
   }
 
   UserClubApplicationStatusModel _resolveLatest(

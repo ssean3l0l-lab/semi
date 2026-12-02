@@ -10,6 +10,7 @@ import 'club_board_drawer.dart';
 import 'club_category_board__screen.dart';
 import 'club_post_detail_screen.dart';
 import 'club_post_write_screen.dart';
+import '../../widgets/app_image.dart';
 
 class ClubBoardScreen extends StatefulWidget {
   final int? clubId;
@@ -263,7 +264,7 @@ class _ClubBoardScreenState extends State<ClubBoardScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(
+              appImage(
                 firstImage.fileUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(

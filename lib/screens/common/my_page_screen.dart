@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../services/auth_service.dart';
+import '../../services/club_repository.dart';
+import '../../services/user_session.dart';
 import 'application_status_screen.dart';
 import 'faq_screen.dart';
 import 'login_screen.dart';
@@ -96,8 +99,9 @@ class _MyPageScreenState extends State {
                       child: SizedBox(
                         height: 48.0,
                         child: ElevatedButton(
-                          onPressed: () {
+                          onPressed: () async {
                             Navigator.pop(dialogContext);
+                            await AuthService.instance.logout();
                             rootNavigator.pushAndRemoveUntil(
                               MaterialPageRoute(
                                 builder: (context) => const LoginScreen(),
@@ -221,22 +225,36 @@ class _MyPageScreenState extends State {
             ],
           ),
           const SizedBox(width: 16.0),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '김신구',
-                  style: TextStyle(
+                  UserSession.currentUser.name,
+                  style: const TextStyle(
                     fontSize: 18.0,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF191919),
                   ),
                 ),
-                SizedBox(height: 4.0),
+                const SizedBox(height: 4.0),
                 Text(
-                  '소프트웨어학과 · 20241234',
-                  style: TextStyle(fontSize: 13.0, color: Color(0xFF757575)),
+                  [
+                    UserSession.currentUser.department,
+                    UserSession.currentUser.studentId,
+                  ].where((v) => v.isNotEmpty).join(' · '),
+                  style: const TextStyle(
+                    fontSize: 13.0,
+                    color: Color(0xFF757575),
+                  ),
+                ),
+                const SizedBox(height: 2.0),
+                Text(
+                  UserSession.currentEmail,
+                  style: const TextStyle(
+                    fontSize: 12.0,
+                    color: Color(0xFF9E9E9E),
+                  ),
                 ),
               ],
             ),
@@ -384,35 +402,47 @@ class _MyPageScreenState extends State {
                           color: const Color(0xFFF9FBE7),
                           borderRadius: BorderRadius.circular(16.0),
                         ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '지원 현황',
-                              style: TextStyle(
-                                fontSize: 12.0,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF8CC63F),
-                              ),
-                            ),
-                            SizedBox(height: 8.0),
-                            Text(
-                              '2건',
-                              style: TextStyle(
-                                fontSize: 22.0,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF191919),
-                              ),
-                            ),
-                            SizedBox(height: 4.0),
-                            Text(
-                              '지난 이력 4건',
-                              style: TextStyle(
-                                fontSize: 11.0,
-                                color: Color(0xFF757575),
-                              ),
-                            ),
-                          ],
+                        // 서버에서 받은 내 지원 현황 건수 (진행 중 / 지난 이력)
+                        child: AnimatedBuilder(
+                          animation: ClubRepository.instance,
+                          builder: (context, _) {
+                            final statuses =
+                                ClubRepository.instance.cachedMyStatuses;
+                            final activeCount = statuses
+                                .where((s) => s.isActive)
+                                .length;
+                            final pastCount = statuses.length - activeCount;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  '지원 현황',
+                                  style: TextStyle(
+                                    fontSize: 12.0,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF8CC63F),
+                                  ),
+                                ),
+                                const SizedBox(height: 8.0),
+                                Text(
+                                  '$activeCount건',
+                                  style: const TextStyle(
+                                    fontSize: 22.0,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF191919),
+                                  ),
+                                ),
+                                const SizedBox(height: 4.0),
+                                Text(
+                                  '지난 이력 $pastCount건',
+                                  style: const TextStyle(
+                                    fontSize: 11.0,
+                                    color: Color(0xFF757575),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),

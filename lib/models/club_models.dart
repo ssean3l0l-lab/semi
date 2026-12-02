@@ -316,11 +316,11 @@ class ClubApplicationModel {
       department: json['department']?.toString() ?? '',
       grade: json['grade']?.toString() ?? '',
       appliedAt:
-          DateTime.tryParse(json['applied_at']?.toString() ?? '') ??
+          DateTime.tryParse(json['applied_at']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
       status: JoinApplicationStatus.fromString(json['status']?.toString()),
       processedAt: json['processed_at'] != null
-          ? DateTime.tryParse(json['processed_at'].toString())
+          ? DateTime.tryParse(json['processed_at'].toString())?.toLocal()
           : null,
       motive: json['motive']?.toString() ?? '',
       interests:

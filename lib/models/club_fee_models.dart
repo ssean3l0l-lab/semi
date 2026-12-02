@@ -36,9 +36,9 @@ class ClubFeeRecordModel {
       month: json['month'] as int? ?? DateTime.now().month,
       isPaid: json['is_paid'] as bool? ?? json['isPaid'] as bool? ?? false,
       paidAt: json['paid_at'] != null
-          ? DateTime.tryParse(json['paid_at'].toString())
+          ? DateTime.tryParse(json['paid_at'].toString())?.toLocal()
           : (json['paidAt'] != null
-                ? DateTime.tryParse(json['paidAt'].toString())
+                ? DateTime.tryParse(json['paidAt'].toString())?.toLocal()
                 : null),
     );
   }

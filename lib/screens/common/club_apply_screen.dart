@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/club_models.dart';
 import '../../services/club_repository.dart';
+import '../../services/user_session.dart';
 import 'club_apply_complete_screen.dart';
 
 class ClubApplyScreen extends StatefulWidget {
@@ -89,14 +90,27 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
       _isSubmitting = true;
     });
 
+    // 지원할 동아리 번호 (넘겨받지 못했으면 이름으로 찾기 — 다른 동아리로 잘못 지원되지 않게)
+    final clubId =
+        widget.clubId ??
+        ClubRepository.instance.findClubByName(widget.clubName)?.clubId;
+    if (clubId == null) {
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('동아리 정보를 찾지 못했어요. 다시 시도해 주세요.')),
+      );
+      return;
+    }
+
+    final me = UserSession.currentUser;
     final newApplication = ClubApplicationModel(
       applicationId: 0,
-      clubId: widget.clubId ?? 1,
-      userId: 1001,
-      studentId: '2025136023',
-      applicantName: '박시현',
-      department: '컴퓨터소프트웨어과',
-      grade: '2학년',
+      clubId: clubId,
+      userId: me.userId,
+      studentId: me.studentId,
+      applicantName: me.name,
+      department: me.department,
+      grade: '',
       appliedAt: DateTime.now(),
       status: JoinApplicationStatus.pending,
       motive: _motiveController.text.trim(),
@@ -106,7 +120,17 @@ class _ClubApplyScreenState extends State<ClubApplyScreen> {
       preparation: _preparationController.text.trim(),
     );
 
-    await ClubRepository.instance.submitClubApplication(newApplication);
+    try {
+      await ClubRepository.instance.submitClubApplication(newApplication);
+    } catch (e) {
+      // 이미 가입했거나 모집 마감 등 서버가 거절한 경우
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      return;
+    }
 
     if (!mounted) return;
     setState(() {

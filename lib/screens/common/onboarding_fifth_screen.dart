@@ -8,9 +8,9 @@ class OnboardingFifthScreen extends StatelessWidget {
   const OnboardingFifthScreen({super.key});
 
   void _handleLoginTap(BuildContext context) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const LoginScreen()),
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../widgets/app_logo.dart';
+import 'survey_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -18,6 +19,16 @@ class _LoginScreenState extends State<LoginScreen> {
     _idController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _handlePortalLogin() {
+    FocusScope.of(context).unfocus();
+
+    // TODO: 추후 포털 계정 인증 API 연동 시 _idController.text, _passwordController.text 검증 추가
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const SurveyScreen()),
+    );
   }
 
   @override
@@ -119,9 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 height: 52.0,
                 child: ElevatedButton(
-                  onPressed: () {
-                    // TODO: 포털 계정 인증 로직 연결
-                  },
+                  onPressed: _handlePortalLogin,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF9EC644),
                     elevation: 0,

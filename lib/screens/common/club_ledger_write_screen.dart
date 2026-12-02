@@ -124,6 +124,44 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
     );
   }
 
+  /// 지출 탭: 영수증 스캔하기 모달 열기
+  Future<void> _openReceiptScanSheet() async {
+    if (!_effectiveIsPresident) return;
+    FocusScope.of(context).unfocus();
+
+    final result = await showModalBottomSheet<ReceiptScanResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (sheetContext) {
+        return _ReceiptScanBottomSheet(
+          clubId: widget.clubId,
+          isPresident: _effectiveIsPresident,
+        );
+      },
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _selectedDate = DateTime(
+        result.transactionDate.year,
+        result.transactionDate.month,
+        result.transactionDate.day,
+      );
+      _amountDigits = result.amount > 0 ? result.amount.toString() : '';
+      _titleController.text = result.title;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('영수증 분석 결과가 입력되었습니다. 내용을 확인한 후 저장해 주세요.'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   Future<void> _saveEntry() async {
     if (!_effectiveIsPresident || !_isFormValid || _isSaving) return;
 
@@ -208,6 +246,8 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
       return const Scaffold(backgroundColor: Colors.white);
     }
 
+    final bool isExpense = _selectedType == LedgerEntryType.expense;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -258,7 +298,34 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 36.0),
+                    if (isExpense) ...[
+                      const SizedBox(height: 20.0),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46.0,
+                        child: ElevatedButton(
+                          onPressed: _openReceiptScanSheet,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF8CE0E8),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10.0),
+                            ),
+                          ),
+                          child: const Text(
+                            '영수증 스캔하기',
+                            style: TextStyle(
+                              fontSize: 15.0,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24.0),
+                    ] else
+                      const SizedBox(height: 36.0),
                     // 날짜 입력 행
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -339,7 +406,7 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
                               child: Text(
                                 _amountDigits.isEmpty
                                     ? '금액을 입력해 주세요'
-                                    : '$_amountDigits원',
+                                    : '${ClubLedgerEntryModel.formatNumberWithComma(_parsedAmount)}원',
                                 style: TextStyle(
                                   fontSize: _amountDigits.isEmpty ? 14.0 : 15.0,
                                   color: _amountDigits.isEmpty
@@ -433,6 +500,352 @@ class _ClubLedgerWriteScreenState extends State<ClubLedgerWriteScreen> {
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 첨부 시안 기반 영수증 스캔 바텀시트 (카메라/갤러리 권한 및 AI 분석 연동 구조)
+class _ReceiptScanBottomSheet extends StatefulWidget {
+  final int clubId;
+  final bool isPresident;
+
+  const _ReceiptScanBottomSheet({
+    required this.clubId,
+    required this.isPresident,
+  });
+
+  @override
+  State<_ReceiptScanBottomSheet> createState() =>
+      _ReceiptScanBottomSheetState();
+}
+
+class _ReceiptScanBottomSheetState extends State<_ReceiptScanBottomSheet> {
+  static const Color _scanCyanColor = Color(0xFF8CE0E8);
+
+  PickedReceiptImage? _pickedReceipt;
+  bool _isPicking = false;
+  bool _isAnalyzing = false;
+
+  Future<void> _handleSelectSource(ReceiptImageSource source) async {
+    if (_isPicking || _isAnalyzing) return;
+
+    setState(() {
+      _isPicking = true;
+    });
+
+    try {
+      final picked = await LedgerRepository.instance.pickReceiptImage(
+        source: source,
+        isPresident: widget.isPresident,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _isPicking = false;
+        if (picked != null) {
+          _pickedReceipt = picked;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isPicking = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            source == ReceiptImageSource.camera
+                ? '카메라 권한이 필요합니다. 설정에서 권한을 허용해 주세요.'
+                : '사진첩 접근 권한이 필요합니다. 설정에서 권한을 허용해 주세요.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleAnalyzeReceipt() async {
+    final image = _pickedReceipt;
+    if (image == null || _isAnalyzing) return;
+
+    setState(() {
+      _isAnalyzing = true;
+    });
+
+    try {
+      final result = await LedgerRepository.instance.analyzeReceiptImage(
+        clubId: widget.clubId,
+        image: image,
+        isPresident: widget.isPresident,
+      );
+
+      if (!mounted) return;
+      Navigator.of(context).pop(result);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isAnalyzing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('영수증 분석에 실패했습니다. 다시 시도해 주세요.')),
+      );
+    }
+  }
+
+  Widget _buildReceiptPreviewBox(PickedReceiptImage receipt) {
+    return Container(
+      width: 216.0,
+      height: 292.0,
+      padding: const EdgeInsets.symmetric(horizontal: 34.0, vertical: 14.0),
+      color: const Color(0xFFBDBDBD),
+      child: receipt.bytes != null
+          ? Image.memory(receipt.bytes!, fit: BoxFit.contain)
+          : Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10.0,
+                vertical: 12.0,
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '영 수 증',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.0,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF191919),
+                    ),
+                  ),
+                  SizedBox(height: 6.0),
+                  Divider(height: 1.0, color: Color(0xFFCCCCCC)),
+                  SizedBox(height: 6.0),
+                  Text(
+                    '거래일시: 2026-12-15 14:31',
+                    style: TextStyle(fontSize: 8.5, color: Color(0xFF444444)),
+                  ),
+                  SizedBox(height: 4.0),
+                  Text(
+                    '품목: 동아리 간식 및 소모품',
+                    style: TextStyle(fontSize: 8.5, color: Color(0xFF444444)),
+                  ),
+                  Spacer(),
+                  Divider(height: 1.0, color: Color(0xFFCCCCCC)),
+                  SizedBox(height: 6.0),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '합계 금액',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
+                        ),
+                      ),
+                      Text(
+                        '8,550원',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildCyanActionButton({
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return Expanded(
+      child: SizedBox(
+        height: 46.0,
+        child: ElevatedButton(
+          onPressed: onPressed,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _scanCyanColor,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10.0),
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final hasReceipt = _pickedReceipt != null;
+
+    return Container(
+      height: screenHeight * 0.88,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24.0)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // 상단 헤더: 영수증 스캔 + 우측 원형 X 버튼
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22.0, 22.0, 20.0, 12.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '영수증 스캔',
+                    style: TextStyle(
+                      fontSize: 18.0,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF191919),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: _isAnalyzing
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 28.0,
+                      height: 28.0,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFF191919),
+                          width: 1.8,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.close,
+                        size: 16.0,
+                        color: Color(0xFF191919),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // 중앙 콘텐츠 영역
+            Expanded(
+              child: Center(
+                child: !hasReceipt
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.camera_alt_outlined,
+                            size: 46.0,
+                            color: Color(0xFF757575),
+                          ),
+                          const SizedBox(height: 14.0),
+                          const Text(
+                            '영수증 이미지를 촬영하거나 선택하세요',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: Color(0xFF757575),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildReceiptPreviewBox(_pickedReceipt!),
+                          const SizedBox(height: 18.0),
+                          if (_isAnalyzing)
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 15.0,
+                                  height: 15.0,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.0,
+                                    color: _scanCyanColor,
+                                  ),
+                                ),
+                                SizedBox(width: 8.0),
+                                Text(
+                                  '영수증 분석 중...',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: Color(0xFF757575),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            const Text(
+                              '영수증이 선명하게 보이나요? 그렇다면 분석 버튼을\n눌러주세요.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.45,
+                                color: Color(0xFF757575),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+
+            // 하단 액션 버튼 영역
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20.0, 12.0, 20.0, 24.0),
+              child: !hasReceipt
+                  ? Row(
+                      children: [
+                        _buildCyanActionButton(
+                          label: '카메라',
+                          onPressed: () =>
+                              _handleSelectSource(ReceiptImageSource.camera),
+                        ),
+                        const SizedBox(width: 12.0),
+                        _buildCyanActionButton(
+                          label: '갤러리',
+                          onPressed: () =>
+                              _handleSelectSource(ReceiptImageSource.gallery),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        _buildCyanActionButton(
+                          label: '다시 촬영',
+                          onPressed: () {
+                            if (_isAnalyzing) return;
+                            _handleSelectSource(ReceiptImageSource.camera);
+                          },
+                        ),
+                        const SizedBox(width: 12.0),
+                        _buildCyanActionButton(
+                          label: '분석하기',
+                          onPressed: () {
+                            if (_isAnalyzing) return;
+                            _handleAnalyzeReceipt();
+                          },
+                        ),
+                      ],
+                    ),
             ),
           ],
         ),

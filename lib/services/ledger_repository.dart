@@ -133,6 +133,44 @@ class LedgerRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 사용자 카메라 / 사진첩 권한 요청 및 영수증 이미지 획득
+  /// TODO: 추후 permission_handler(Permission.camera / Permission.photos) 및
+  ///       image_picker(ImagePicker().pickImage) 연동 시 이 메서드 내부만 교체하면 됩니다.
+  Future<PickedReceiptImage?> pickReceiptImage({
+    required ReceiptImageSource source,
+    bool? isPresident,
+  }) async {
+    _ensurePresidentAccess(isPresidentOverride: isPresident);
+    await Future.delayed(const Duration(milliseconds: 150));
+
+    // 권한 거부 시 null 또는 권한 안내 예외를 반환하도록 확장 가능
+    return PickedReceiptImage(
+      source: source,
+      bytes: null,
+      filePath: null,
+      fileName: source == ReceiptImageSource.camera
+          ? 'receipt_camera.jpg'
+          : 'receipt_gallery.jpg',
+    );
+  }
+
+  /// POST /api/clubs/{clubId}/ledgers/receipt-ocr (Multipart Image Upload)
+  /// TODO: 추후 백엔드 AI 영수증 분석 API 연동 시 image.bytes / image.filePath 전송으로 교체
+  Future<ReceiptScanResult> analyzeReceiptImage({
+    required int clubId,
+    required PickedReceiptImage image,
+    bool? isPresident,
+  }) async {
+    _ensurePresidentAccess(isPresidentOverride: isPresident);
+    await Future.delayed(const Duration(milliseconds: 1200));
+
+    return ReceiptScanResult(
+      transactionDate: DateTime(2026, 12, 15),
+      amount: 8550,
+      title: '동아리 간식 및 소모품 구매',
+    );
+  }
+
   static final Map<int, List<ClubLedgerEntryModel>> _entriesByClub = {
     1: [
       ClubLedgerEntryModel(

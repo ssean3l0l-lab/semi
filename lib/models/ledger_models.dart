@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 enum LedgerEntryType {
   income,
   expense;
@@ -137,6 +139,50 @@ class ClubLedgerEntryModel {
       amount: amount ?? this.amount,
       title: title ?? this.title,
       createdAt: createdAt ?? this.createdAt,
+    );
+  }
+}
+
+/// 영수증 이미지 획득 경로 (카메라 촬영 / 사진첩 선택)
+enum ReceiptImageSource { camera, gallery }
+
+/// 카메라 또는 사진첩에서 가져온 영수증 원본 데이터
+class PickedReceiptImage {
+  final ReceiptImageSource source;
+  final Uint8List? bytes;
+  final String? filePath;
+  final String fileName;
+
+  const PickedReceiptImage({
+    required this.source,
+    this.bytes,
+    this.filePath,
+    required this.fileName,
+  });
+}
+
+/// 백엔드 영수증 AI OCR 분석 결과 모델
+class ReceiptScanResult {
+  final DateTime transactionDate;
+  final int amount;
+  final String title;
+
+  const ReceiptScanResult({
+    required this.transactionDate,
+    required this.amount,
+    required this.title,
+  });
+
+  factory ReceiptScanResult.fromJson(Map<String, dynamic> json) {
+    return ReceiptScanResult(
+      transactionDate:
+          DateTime.tryParse(json['transaction_date']?.toString() ?? '') ??
+          DateTime.now(),
+      amount:
+          json['amount'] as int? ??
+          int.tryParse(json['amount']?.toString() ?? '') ??
+          0,
+      title: json['title']?.toString() ?? '',
     );
   }
 }

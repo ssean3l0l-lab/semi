@@ -6,9 +6,50 @@ import '../screens/common/my_clubs_screen.dart';
 typedef ClubList = List<ClubModel>;
 typedef BoardSummaryList = List<BoardSummaryModel>;
 
+/// 사용자 동아리 추천 설문 응답 모델
+class ClubSurveyModel {
+  final Set<String> interests; // Q1: 관심 분야
+  final Set<String> goals; // Q2: 활동 목표
+  final String? experienceLevel; // Q3: 경험 수준
+  final Set<String> availableTimes; // Q4: 참여 가능 시간대
+  final String? activityFrequency; // Q5: 희망 활동 빈도
+  final DateTime submittedAt;
+
+  const ClubSurveyModel({
+    required this.interests,
+    required this.goals,
+    this.experienceLevel,
+    required this.availableTimes,
+    this.activityFrequency,
+    required this.submittedAt,
+  });
+}
+
+/// AI 맞춤 추천 결과 항목 (동아리 + 매칭 점수 + 추천 사유)
+class ClubRecommendationItem {
+  final ClubModel club;
+  final int score;
+  final String matchReason;
+  final List<String> matchedKeywords;
+
+  const ClubRecommendationItem({
+    required this.club,
+    required this.score,
+    required this.matchReason,
+    required this.matchedKeywords,
+  });
+}
+
 class ClubRepository extends ChangeNotifier {
   ClubRepository._();
   static final ClubRepository instance = ClubRepository._();
+
+  ClubSurveyModel? _latestSurvey;
+  bool _surveySkipped = false;
+
+  ClubSurveyModel? get latestSurvey => _latestSurvey;
+  bool get hasCompletedSurvey => _latestSurvey != null;
+  bool get isSurveySkipped => _surveySkipped;
 
   Set<int> get joinedClubIds {
     return MyClubsScreen.joinedClubs
@@ -38,6 +79,256 @@ class ClubRepository extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  /// 설문조사 저장 및 맞춤 동아리 추천 결과 갱신
+  Future<List<ClubRecommendationItem>> submitSurvey(
+    ClubSurveyModel survey,
+  ) async {
+    await Future.delayed(const Duration(milliseconds: 200));
+    _latestSurvey = survey;
+    _surveySkipped = false;
+    notifyListeners();
+    return getRecommendedClubs();
+  }
+
+  /// 설문 '나중에' 선택 처리
+  void skipSurvey() {
+    _surveySkipped = true;
+    notifyListeners();
+  }
+
+  /// 현재 설문 응답(없을 경우 기본 추천)을 기반으로 맞춤 동아리 목록 반환
+  List<ClubRecommendationItem> getRecommendedClubs({int limit = 6}) {
+    final survey = _latestSurvey;
+    if (survey == null) {
+      const defaultClubIds = [5, 9, 10, 6];
+      final defaults = <ClubRecommendationItem>[];
+      for (final id in defaultClubIds) {
+        final club = getCachedClub(id);
+        if (club != null) {
+          defaults.add(
+            ClubRecommendationItem(
+              club: club,
+              score: 50,
+              matchReason: '신구대 인기 추천 동아리',
+              matchedKeywords: [club.category],
+            ),
+          );
+        }
+      }
+      return defaults;
+    }
+
+    final scoredItems = _mockClubs.map((club) {
+      return _scoreClubForSurvey(club, survey);
+    }).toList();
+
+    scoredItems.sort((a, b) {
+      final scoreDiff = b.score.compareTo(a.score);
+      if (scoreDiff != 0) return scoreDiff;
+      if (a.club.isRecruiting != b.club.isRecruiting) {
+        return a.club.isRecruiting ? -1 : 1;
+      }
+      return a.club.clubId.compareTo(b.club.clubId);
+    });
+
+    final matched = scoredItems.where((item) => item.score > 0).toList();
+    final finalList = matched.isNotEmpty ? matched : scoredItems;
+    return finalList.take(limit).toList();
+  }
+
+  ClubRecommendationItem _scoreClubForSurvey(
+    ClubModel club,
+    ClubSurveyModel survey,
+  ) {
+    int score = 0;
+    final matchedKeywords = <String>[];
+    final searchableText =
+        '${club.clubName} ${club.category} ${club.description} ${club.activities.join(' ')}'
+            .toLowerCase();
+
+    // 1. Q1: 관심 분야 매칭 (핵심 가중치)
+    bool hasPrimaryInterestMatch = false;
+    for (final interest in survey.interests) {
+      switch (interest) {
+        case '체육':
+          if (club.category == '체육/스포츠') {
+            score += 60;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('체육');
+          }
+          break;
+        case '학술':
+          if (club.category == '학술') {
+            score += 55;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('학술');
+          } else if (club.clubId == 8) {
+            // 독서삼도(인문·독서 토론) 보조 가산점
+            score += 25;
+            matchedKeywords.add('학술');
+          }
+          break;
+        case 'IT / 코딩':
+          if (club.clubId == 1 ||
+              searchableText.contains('프로그래밍') ||
+              searchableText.contains('코딩') ||
+              searchableText.contains('개발')) {
+            score += 60;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('IT / 코딩');
+          } else if (searchableText.contains('e스포츠')) {
+            score += 32;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('IT / 코딩');
+          }
+          break;
+        case '음악':
+          if (club.clubId == 11 ||
+              searchableText.contains('음악') ||
+              searchableText.contains('악기') ||
+              searchableText.contains('밴드')) {
+            score += 60;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('음악');
+          } else if (club.clubId == 7) {
+            // 디포스(댄스·공연) 보조 가산점
+            score += 35;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('음악');
+          }
+          break;
+        case '문화 / 예술':
+          if (club.category == '문화/예술') {
+            score += 55;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('문화 / 예술');
+          }
+          break;
+        case '사회 / 봉사':
+          if (club.category == '사회/봉사') {
+            score += 60;
+            hasPrimaryInterestMatch = true;
+            matchedKeywords.add('사회 / 봉사');
+          }
+          break;
+      }
+    }
+
+    // 2. Q2: 활동 목표 매칭
+    for (final goal in survey.goals) {
+      switch (goal) {
+        case '친구 사귀기':
+          if ({3, 5, 6, 10, 12}.contains(club.clubId) ||
+              searchableText.contains('친목') ||
+              searchableText.contains('교류')) {
+            score += 12;
+          }
+          break;
+        case '취미 즐기기':
+          if ({3, 4, 5, 6, 8, 9, 10, 11}.contains(club.clubId)) {
+            score += 10;
+          }
+          break;
+        case '함께 배우기':
+          if ({1, 2, 8, 9}.contains(club.clubId) ||
+              searchableText.contains('스터디') ||
+              searchableText.contains('학습')) {
+            score += 12;
+          }
+          break;
+        case '프로젝트·대회':
+          if ({1, 2, 4, 5, 6}.contains(club.clubId) ||
+              searchableText.contains('대회') ||
+              searchableText.contains('공모전') ||
+              searchableText.contains('해커톤')) {
+            score += 14;
+          }
+          break;
+        case '공연·작품 만들기':
+          if ({7, 9, 11}.contains(club.clubId) ||
+              searchableText.contains('공연') ||
+              searchableText.contains('사진전')) {
+            score += 15;
+          }
+          break;
+        case '봉사·나눔':
+          if (club.category == '사회/봉사' || searchableText.contains('봉사')) {
+            score += 18;
+          }
+          break;
+      }
+    }
+
+    // 3. Q3: 경험 수준 매칭
+    final exp = survey.experienceLevel ?? '';
+    if (exp.startsWith('처음이에요')) {
+      if ({1, 2, 3, 5, 6, 8, 9, 10, 12}.contains(club.clubId)) {
+        score += 8;
+      }
+    } else if (exp.startsWith('익숙해요')) {
+      if ({1, 2, 4, 5, 6, 7, 11}.contains(club.clubId)) {
+        score += 8;
+      }
+    }
+
+    // 4. Q4: 참여 가능 시간대 매칭
+    final meeting = club.meetingTime;
+    final isWeekendClub = meeting.contains('토요일') || meeting.contains('일요일');
+    final isEveningClub =
+        meeting.contains('17:') ||
+        meeting.contains('18:') ||
+        meeting.contains('19:') ||
+        meeting.contains('20:');
+
+    if (survey.availableTimes.contains('주말') && isWeekendClub) {
+      score += 14;
+      matchedKeywords.add('주말 활동');
+    }
+    if (survey.availableTimes.contains('평일 저녁') &&
+        !isWeekendClub &&
+        isEveningClub) {
+      score += 12;
+      matchedKeywords.add('평일 저녁');
+    }
+    if (survey.availableTimes.contains('평일 낮') &&
+        !isWeekendClub &&
+        !isEveningClub) {
+      score += 12;
+    }
+
+    // 5. Q5: 희망 활동 빈도 매칭
+    final freq = survey.activityFrequency ?? '';
+    if (freq == '월 1~2회' && meeting.contains('격주')) {
+      score += 12;
+      matchedKeywords.add('월 1~2회');
+    } else if (freq == '주 1회' &&
+        meeting.contains('매주') &&
+        !meeting.contains('·')) {
+      score += 12;
+      matchedKeywords.add('주 1회');
+    } else if (freq == '주 2회 이상' && meeting.contains('·')) {
+      score += 14;
+      matchedKeywords.add('주 2회 이상');
+    }
+
+    // 현재 모집 중인 동아리 우대
+    if (club.isRecruiting && hasPrimaryInterestMatch) {
+      score += 5;
+    }
+
+    final uniqueKeywords = matchedKeywords.toSet().toList();
+    final reason = uniqueKeywords.isNotEmpty
+        ? '${uniqueKeywords.take(2).join(' · ')} 맞춤 추천'
+        : '${club.category} 추천 동아리';
+
+    return ClubRecommendationItem(
+      club: club,
+      score: score,
+      matchReason: reason,
+      matchedKeywords: uniqueKeywords,
+    );
   }
 
   Future<ClubList> fetchClubs() async {

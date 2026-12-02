@@ -9,6 +9,7 @@ import 'banner_detail_screen.dart';
 import 'club_create_request_screen.dart';
 import 'club_detail_screen.dart';
 import 'my_clubs_screen.dart';
+import 'survey_screen.dart';
 
 typedef HomeDataMap = Map<String, dynamic>;
 
@@ -54,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'homeImage': 'assets/images/banner3.png',
       'title': 'CUBE (큐브)',
       'tag': '학술',
-      'desc': '경영 및 컨설팅 분석을 연구하고 실제 사례를 토론하는 학술 학회입니다.',
+      'desc': '경영·컨설팅 분석 및 실제 사례 토론 학회입니다.',
       'clubImage': 'assets/images/cube.png',
       'time': '매주 목요일 18:00',
       'location': '본관 405호',
@@ -118,6 +119,21 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
+  HomeDataMap _clubModelToCardMap(ClubModel club, {String? matchReason}) {
+    return {
+      'clubId': club.clubId,
+      'isRecruiting': club.isRecruiting,
+      'tag': club.category,
+      'title': club.clubName,
+      'desc': club.description,
+      'image': club.bannerUrl.isNotEmpty ? club.bannerUrl : club.logoUrl,
+      'time': club.meetingTime,
+      'location': club.location,
+      'memberCount': club.memberCount,
+      if (matchReason != null) 'matchReason': matchReason,
+    };
+  }
+
   void _navigateToClubDetail(BuildContext context, HomeDataMap rawClub) {
     final club = _resolveLatestClubMap(rawClub);
     final int clubId = club['clubId'] as int? ?? 1;
@@ -156,6 +172,13 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) =>
             ClubDetailScreen(clubId: clubId, initialClub: initialClub),
       ),
+    );
+  }
+
+  Future<void> _openSurveyScreen() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const SurveyScreen()),
     );
   }
 
@@ -474,66 +497,74 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildAiRecommendedSection() {
-    final List<HomeDataMap> aiClubs = [
-      {
-        'clubId': 5,
-        'isRecruiting': true,
-        'tag': '체육/스포츠',
-        'title': 'ORANGE',
-        'desc': '왼손은 거들 뿐! 당신의 숨겨진 농구 본능을 채워줄 ORANGE',
-        'image': 'assets/images/orange.png',
-        'time': '매주 수요일 19:00',
-        'location': '대운동장 농구코트',
-      },
-      {
-        'clubId': 9,
-        'isRecruiting': true,
-        'tag': '문화/예술',
-        'title': '오프레임(Off-frame)',
-        'desc': '찰나의 순간을 영원한 추억으로. 사진 속에서 함께 웃고 즐길 당신의 공간',
-        'image': 'assets/images/offframe.png',
-        'time': '격주 금요일 17:30',
-        'location': '디자인관 204호',
-      },
-      {
-        'clubId': 10,
-        'isRecruiting': true,
-        'tag': '문화/예술',
-        'title': '버디',
-        'desc': '캠퍼스 안에서 떠나는 세계 여행! 외국인 친구와 우정을 만드는 곳.',
-        'image': 'assets/images/buddy.png',
-        'time': '매주 금요일 17:00',
-        'location': '학생회관 305호',
-      },
-      {
-        'clubId': 6,
-        'isRecruiting': true,
-        'tag': '체육/스포츠',
-        'title': '풀코스',
-        'desc': '달리는 즐거움부터 완주의 성취감까지, 러닝 크루 풀코스',
-        'image': 'assets/images/fullcourse.png',
-        'time': '매주 목요일 19:30',
-        'location': '탄천 러닝 코스',
-      },
-    ];
+    final latestSurvey = ClubRepository.instance.latestSurvey;
+    final recommendations = ClubRepository.instance.getRecommendedClubs();
+
+    // 설문 참여 여부와 관계없이 동일한 ClubModel(bannerUrl 포함)을 사용해 카드 디자인 통일 및 4개 제한
+    final List<HomeDataMap> recommendedClubs = recommendations.isNotEmpty
+        ? recommendations
+              .take(4)
+              .map(
+                (rec) =>
+                    _clubModelToCardMap(rec.club, matchReason: rec.matchReason),
+              )
+              .toList()
+        : [1, 7, 12, 5]
+              .map((id) => ClubRepository.instance.getCachedClub(id))
+              .whereType<ClubModel>()
+              .map((club) => _clubModelToCardMap(club))
+              .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20.0),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
           child: Row(
             children: [
-              Text(
-                'AI 맞춤 동아리 추천',
+              const Text(
+                '맞춤 동아리 추천',
                 style: TextStyle(
                   fontSize: 20.0,
                   fontWeight: FontWeight.w800,
                   color: Color(0xFF191919),
                 ),
               ),
-              SizedBox(width: 6.0),
-              Text('🧩', style: TextStyle(fontSize: 18.0)),
+              const SizedBox(width: 6.0),
+              const Text('🧩', style: TextStyle(fontSize: 18.0)),
+              const Spacer(),
+              GestureDetector(
+                onTap: _openSurveyScreen,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10.0,
+                    vertical: 5.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5F5F5),
+                    borderRadius: BorderRadius.circular(20.0),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        latestSurvey != null ? '다시 설정' : '맞춤 설문',
+                        style: const TextStyle(
+                          fontSize: 12.0,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF757575),
+                        ),
+                      ),
+                      const SizedBox(width: 2.0),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 15.0,
+                        color: Color(0xFF757575),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -543,10 +574,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 20.0),
             scrollDirection: Axis.horizontal,
-            itemCount: aiClubs.length,
+            itemCount: recommendedClubs.length,
             separatorBuilder: (context, index) => const SizedBox(width: 14.0),
             itemBuilder: (context, index) {
-              final club = _resolveLatestClubMap(aiClubs[index]);
+              final club = _resolveLatestClubMap(recommendedClubs[index]);
 
               return GestureDetector(
                 onTap: () => _navigateToClubDetail(context, club),
@@ -857,7 +888,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'isRecruiting': true,
       'title': 'CUBE (큐브)',
       'tag': '학술',
-      'desc': '경영 및 컨설팅 분석을 연구하고 실제 사례를 토론하는 학술 학회입니다.',
+      'desc': '경영·컨설팅 사례 분석 학술 학회',
       'image': 'assets/images/cube.png',
       'time': '매주 목요일 18:00',
       'location': '본관 405호',
@@ -931,9 +962,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 2.0),
-                        Text(
-                          cubeClub['desc'].toString(),
-                          style: const TextStyle(
+                        const Text(
+                          '경영·컨설팅 사례 분석 학술 학회',
+                          style: TextStyle(
                             fontSize: 14.0,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF191919),
@@ -952,6 +983,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 10.0),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12.0,

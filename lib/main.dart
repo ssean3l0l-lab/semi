@@ -5,6 +5,7 @@ import 'screens/common/board_screen.dart';
 import 'screens/common/home_screen.dart';
 import 'screens/common/notification_screen.dart';
 import 'screens/common/my_page_screen.dart';
+import 'screens/common/onboarding_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -23,7 +24,7 @@ class MyApp extends StatelessWidget {
         fontFamily: 'Pretendard',
         primaryColor: const Color(0xFF8CC63F),
       ),
-      home: const MainNavigationScreen(),
+      home: const OnboardingScreen(),
     );
   }
 }

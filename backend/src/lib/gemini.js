@@ -40,12 +40,12 @@ function modelList() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function callModel(model, body) {
+async function callModel(model, body, timeoutMs) {
   const res = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json().catch(() => ({}));
   return { res, data };
@@ -63,11 +63,14 @@ async function scanReceipt({ base64, mimeType }) {
 
   let data = null;
   let lastStatus = 0;
+  const deadline = Date.now() + 50000; // 전체 최대 50초 (앱은 70초까지 기다림)
   outer: for (const model of modelList()) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      const remain = deadline - Date.now();
+      if (remain < 3000) break outer;
       let result;
       try {
-        result = await callModel(model, body);
+        result = await callModel(model, body, Math.min(25000, remain));
       } catch (e) {
         console.error(`Gemini 요청 실패 (${model}):`, e.message);
         lastStatus = 0;

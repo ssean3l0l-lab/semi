@@ -50,8 +50,9 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, String?>? query}) =>
       _send('GET', path, query: query);
 
-  Future<dynamic> post(String path, {Object? body}) =>
-      _send('POST', path, body: body);
+  /// timeout: 오래 걸리는 요청(예: 영수증 AI 분석)만 길게 (기본 15초)
+  Future<dynamic> post(String path, {Object? body, Duration? timeout}) =>
+      _send('POST', path, body: body, timeout: timeout);
 
   Future<dynamic> patch(String path, {Object? body}) =>
       _send('PATCH', path, body: body);
@@ -140,6 +141,7 @@ class ApiClient {
     String path, {
     Map<String, String?>? query,
     Object? body,
+    Duration? timeout,
   }) async {
     var uri = Uri.parse('${ApiConfig.baseUrl}$path');
     final cleanQuery = <String, String>{
@@ -157,7 +159,7 @@ class ApiClient {
     try {
       final streamed = await _http
           .send(request)
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout ?? const Duration(seconds: 15));
       res = await http.Response.fromStream(streamed);
     } catch (_) {
       throw const ApiException(0, '서버에 연결할 수 없어요. 인터넷 연결이나 서버 상태를 확인해 주세요.');

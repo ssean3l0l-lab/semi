@@ -118,6 +118,8 @@ class LedgerRepository extends ChangeNotifier {
           'mime_type': ApiClient.guessMimeType(image.fileName),
           'image_base64': base64Encode(bytes),
         },
+        // AI가 붐비면 서버가 다시 시도하느라 오래 걸릴 수 있어서 넉넉히 기다림
+        timeout: const Duration(seconds: 70),
       ),
     );
     return ReceiptScanResult.fromJson(data);

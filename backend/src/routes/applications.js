@@ -58,14 +58,18 @@ router.post(
       include: { club: true },
     });
 
-    // 회장에게 새 지원서 알림
-    const presidents = await prisma.membership.findMany({ where: { clubId, role: 'PRESIDENT' } });
-    await notify(
-      presidents.map((p) => p.userId),
-      { type: '동아리 활동', title: `<${club.name}> 새 지원서가 도착했어요`, content: `${req.user.name}님이 지원서를 제출했어요.` },
-    );
-
     res.status(201).json(s.applicationInProgress(application));
+
+    // 회장에게 새 지원서 알림 ('새 지원서'는 알림 설정과 상관없이 항상 보냄 · 응답 뒤에 보내서 지원자가 기다리지 않게)
+    prisma.membership
+      .findMany({ where: { clubId, role: 'PRESIDENT' }, select: { userId: true } })
+      .then((presidents) =>
+        notify(
+          presidents.map((p) => p.userId),
+          { type: '새 지원서', title: `<${club.name}> 새 지원서가 도착했어요`, content: `${req.user.name}님이 지원서를 제출했어요. 눌러서 확인해 보세요.` },
+        ),
+      )
+      .catch((e) => console.error('새 지원서 알림 실패', e));
   }),
 );
 

@@ -20,6 +20,18 @@ router.get(
   }),
 );
 
+// GET /api/notifications/unread — 안 읽은 개수 + 가장 최근 알림 (앱이 주기적으로 확인 → 빨간 점·팝업)
+router.get(
+  '/unread',
+  ah(async (req, res) => {
+    const [unreadCount, latest] = await Promise.all([
+      prisma.notification.count({ where: { userId: req.user.id, isRead: false } }),
+      prisma.notification.findFirst({ where: { userId: req.user.id }, orderBy: { id: 'desc' } }),
+    ]);
+    res.json({ unreadCount, latest: latest ? s.notification(latest) : null });
+  }),
+);
+
 // GET /api/notifications/settings — [{ key, title, subtitle, enabled }]
 router.get(
   '/settings',

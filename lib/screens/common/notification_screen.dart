@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/notification_service.dart';
 
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
@@ -33,6 +34,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
       if ((data['unreadCount'] as int? ?? 0) > 0) {
         ApiClient.instance.patch('/api/notifications/read-all').ignore();
       }
+      NotificationService.instance.markAllRead(); // 알림 탭 빨간 점 끄기
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -102,7 +104,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
         itemBuilder: (BuildContext context, int index) {
           final notification = notifications[index];
 
-          return Padding(
+          return InkWell(
+            // '새 지원서' 알림은 누르면 가입 신청 관리 화면으로
+            onTap: notification['type'] == '새 지원서'
+                ? () => NotificationService.open(context, notification)
+                : null,
+            child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 20.0,
               vertical: 16.0,
@@ -150,6 +157,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                 ),
               ],
             ),
+          ),
           );
         },
       );

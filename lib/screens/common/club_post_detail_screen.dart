@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../config/app_role.dart';
 import '../../models/board_post_models.dart';
+import '../../services/api_client.dart';
 import '../../services/board_repository.dart';
 import '../../services/user_session.dart';
 import 'club_post_write_screen.dart';
@@ -327,14 +328,22 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
   }
 
   Future<void> _deletePost() async {
-    if (!_isOwnPost) return;
+    if (!_isOwnPost && !_effectiveIsPresident) return;
     final confirmed = await _showDeleteConfirmDialog(
       title: '게시글 삭제',
       content: '게시글을 삭제하시겠습니까?',
     );
     if (!confirmed || !mounted) return;
 
-    await BoardRepository.instance.deletePost(widget.clubId, _post.postId);
+    try {
+      await BoardRepository.instance.deletePost(widget.clubId, _post.postId);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('삭제하지 못했어요: ${e.message}')),
+      );
+      return;
+    }
     if (!mounted) return;
     Navigator.pop(context);
   }
@@ -697,7 +706,8 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
                     value: 'edit',
                     child: Text('수정하기', style: TextStyle(fontSize: 14.0)),
                   ),
-                if (_isOwnPost)
+                // 삭제: 작성자 본인 또는 회장 (서버도 같은 규칙)
+                if (_isOwnPost || isPresident)
                   const PopupMenuItem<String>(
                     value: 'delete',
                     child: Text(

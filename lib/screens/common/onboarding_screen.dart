@@ -27,6 +27,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 첫 화면(2초) 동안 소개 슬라이드 사진 3장을 미리 받아 둠 → 넘기자마자 바로 보임
+    for (final path in const [
+      'assets/images/onboarding_phone.png',
+      'assets/images/onboarding_phone2.png',
+      'assets/images/onboarding_phone3.png',
+    ]) {
+      precacheImage(AssetImage(path), context).ignore();
+    }
+  }
+
+  @override
   void dispose() {
     _splashTimer?.cancel();
     super.dispose();

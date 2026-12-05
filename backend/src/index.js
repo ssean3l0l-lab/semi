@@ -34,9 +34,66 @@ app.use('/uploads', express.static(uploads.UPLOAD_DIR));
 
 // Flutter 웹 앱 화면 제공 (backend/public 에 flutter build web 결과를 넣으면 됨)
 // → 서버 하나로 http://서버주소:3000 에서 앱과 API를 같이 제공
+// 앱 코드(main.dart.js 등)를 gzip으로 압축해서 보냄 → 처음 접속할 때 받는 양이 1/3~1/4로 줄어듦
+// (한 번 압축한 결과는 파일이 바뀔 때까지 메모리에 보관)
+function gzipWebFiles(root) {
+  const zlib = require('zlib');
+  const cache = new Map();
+  const COMPRESSIBLE = /\.(js|mjs|json|html|css|wasm|svg|ttf|otf)$/;
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) return next();
+    let rel;
+    try {
+      rel = decodeURIComponent(req.path === '/' ? '/index.html' : req.path);
+    } catch {
+      return next();
+    }
+    if (!COMPRESSIBLE.test(rel)) return next();
+    const file = path.join(root, rel);
+    if (!file.startsWith(root + path.sep)) return next();
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) return next();
+      let c = cache.get(file);
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
+        try {
+          c = {
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+            buf: zlib.gzipSync(fs.readFileSync(file), { level: 9 }),
+            etag: `"gz-${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`,
+          };
+        } catch {
+          return next();
+        }
+        cache.set(file, c);
+      }
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('ETag', c.etag);
+      res.setHeader('Cache-Control', 'no-cache'); // 매번 바뀐 게 있는지만 확인 (안 바뀌었으면 304로 바로 끝)
+      if (req.headers['if-none-match'] === c.etag) return res.status(304).end();
+      res.type(path.extname(file));
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', c.buf.length);
+      if (req.method === 'HEAD') return res.end();
+      res.end(c.buf);
+    });
+  };
+}
+
 const WEB_DIR = path.join(__dirname, '..', 'public');
 if (fs.existsSync(path.join(WEB_DIR, 'index.html'))) {
-  app.use(express.static(WEB_DIR));
+  app.use(gzipWebFiles(WEB_DIR));
+  app.use(
+    express.static(WEB_DIR, {
+      setHeaders(res, filePath) {
+        // 사진·폰트는 하루 동안 폰에 저장해 두고 다시 받지 않음 (앱 코드 파일은 매번 바뀐 게 있는지만 확인)
+        if (/[\\/]assets[\\/]/.test(filePath) && !/\.(json|js)$/.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+      },
+    }),
+  );
   console.log('Flutter 웹 앱 제공 중: /');
 }
 

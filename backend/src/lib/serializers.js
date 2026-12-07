@@ -104,6 +104,7 @@ function comment(cm, me, postAuthorId) {
     postId: cm.postId,
     parentCommentId: cm.parentId ?? null, // 답글이면 원래 댓글 id
     authorName: deleted ? '삭제됨' : cm.isAnonymous ? '익명' : cm.author?.name ?? '알 수 없음',
+    authorId: deleted || (cm.isAnonymous && cm.authorId !== me) ? null : cm.authorId, // 작성자 프로필용 (익명·삭제 댓글은 숨김)
     isAnonymous: cm.isAnonymous,
     isPostAuthor: !deleted && postAuthorId !== undefined && cm.authorId === postAuthorId,
     content: deleted ? '삭제된 댓글입니다.' : cm.content,

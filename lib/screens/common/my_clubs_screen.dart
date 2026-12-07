@@ -9,6 +9,7 @@ import 'club_fee_manage_screen.dart';
 import 'club_join_manage_screen.dart';
 import 'club_ledger_screen.dart';
 import 'club_member_manage_screen.dart';
+import 'club_recruit_manage_screen.dart';
 import '../../widgets/app_image.dart';
 
 typedef ClubItemMap = Map<String, dynamic>;
@@ -807,6 +808,7 @@ class _ClubManageScreenState extends State<ClubManageScreen> {
 
     final List<ClubItemMap> manageMenus = [
       {'icon': Icons.edit_outlined, 'title': '동아리 상세 정보 수정'},
+      {'icon': Icons.campaign_outlined, 'title': '모집 공고 관리'},
       {'icon': Icons.person_add_alt_1_outlined, 'title': '가입 신청 관리'},
       {'icon': Icons.groups_outlined, 'title': '부원 명단 및 권한 관리'},
       {'icon': Icons.assignment_outlined, 'title': '회비 관리'},
@@ -924,6 +926,16 @@ class _ClubManageScreenState extends State<ClubManageScreen> {
                           _currentClubName = updated.clubName;
                         });
                       }
+                    } else if (title == '모집 공고 관리') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ClubRecruitManageScreen(
+                            clubId: _resolvedClubId,
+                            clubName: _currentClubName,
+                          ),
+                        ),
+                      );
                     } else if (title == '가입 신청 관리') {
                       Navigator.push(
                         context,

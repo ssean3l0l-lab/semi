@@ -9,10 +9,16 @@ class BoardUserProfileScreen extends StatefulWidget {
   final int clubId;
   final String clubName;
 
+  /// 다른 사람의 프로필을 볼 때 그 사람 번호와 이름 (없으면 내 프로필)
+  final int? userId;
+  final String? userName;
+
   const BoardUserProfileScreen({
     super.key,
     required this.clubId,
     required this.clubName,
+    this.userId,
+    this.userName,
   });
 
   @override
@@ -30,10 +36,14 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
   );
   bool _isLoading = true;
 
+  /// 다른 사람 프로필이면 '좋아요한 글' 탭은 숨김 (본인만 볼 수 있음)
+  bool get _isOther =>
+      widget.userId != null && widget.userId != UserSession.currentUserId;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: _isOther ? 3 : 4, vsync: this);
     _loadActivity();
   }
 
@@ -53,10 +63,21 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
   }
 
   Future<void> _loadActivity() async {
-    final data = await BoardRepository.instance.fetchUserBoardActivity(
-      widget.clubId,
-      userNickname: UserSession.currentNickname,
-    );
+    UserBoardActivityData data;
+    try {
+      data = await BoardRepository.instance.fetchUserBoardActivity(
+        widget.clubId,
+        userNickname: UserSession.currentNickname,
+        userId: _isOther ? widget.userId : null,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('프로필을 불러오지 못했어요.')),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _activityData = data;
@@ -213,7 +234,11 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            user.nickname,
+                            _isOther
+                                ? (_activityData.userName.isNotEmpty
+                                      ? _activityData.userName
+                                      : widget.userName ?? '')
+                                : user.nickname,
                             style: const TextStyle(
                               fontSize: 20.0,
                               fontWeight: FontWeight.w800,
@@ -222,7 +247,7 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
                           ),
                           const SizedBox(height: 4.0),
                           Text(
-                            user.email,
+                            _isOther ? _activityData.department : user.email,
                             style: const TextStyle(
                               fontSize: 12.0,
                               color: Color(0xFF9E9E9E),
@@ -297,11 +322,11 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
               indicatorWeight: 2.0,
               indicatorSize: TabBarIndicatorSize.tab,
               labelPadding: EdgeInsets.zero,
-              tabs: const [
-                Tab(text: '작성글'),
-                Tab(text: '작성댓글'),
-                Tab(text: '댓글단 글'),
-                Tab(text: '좋아요한 글'),
+              tabs: [
+                const Tab(text: '작성글'),
+                const Tab(text: '작성댓글'),
+                const Tab(text: '댓글단 글'),
+                if (!_isOther) const Tab(text: '좋아요한 글'),
               ],
             ),
           ),
@@ -368,7 +393,8 @@ class _BoardUserProfileScreenState extends State<BoardUserProfileScreen>
                               },
                             ),
 
-                      // 4. 좋아요한 글
+                      // 4. 좋아요한 글 (내 프로필에서만)
+                      if (!_isOther)
                       _activityData.likedPosts.isEmpty
                           ? _buildEmptyState('좋아요한 게시글이 없습니다.')
                           : ListView.builder(

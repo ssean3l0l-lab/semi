@@ -399,16 +399,19 @@ class BoardRepository {
 
   // ───────── 내 활동 ─────────
 
-  /// GET /api/clubs/:clubId/users/:userId/board-activity — 로그인한 내 활동
+  /// GET /api/clubs/:clubId/users/:userId/board-activity
+  /// userId 를 안 주면 로그인한 내 활동, 주면 그 사람의 활동 (익명 글·댓글은 서버가 빼고 보냄)
   Future<UserBoardActivityData> fetchUserBoardActivity(
     int clubId, {
     required String userNickname,
+    int? userId,
   }) async {
     final data = asJsonMap(
       await _api.get(
-        '${_base(clubId)}/users/${UserSession.currentUserId}/board-activity',
+        '${_base(clubId)}/users/${userId ?? UserSession.currentUserId}/board-activity',
       ),
     );
+    final user = asJsonMap(data['user']);
     List<BoardPostModel> posts(String key) =>
         asJsonList(data[key]).map(_parsePost).toList();
 
@@ -425,6 +428,9 @@ class BoardRepository {
           .toList(),
       commentedPosts: posts('commentedPosts'),
       likedPosts: posts('likedPosts'),
+      userName: user['name']?.toString() ?? '',
+      department: user['department']?.toString() ?? '',
+      isMe: user['is_me'] as bool? ?? userId == null,
     );
   }
 }

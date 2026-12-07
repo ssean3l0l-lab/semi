@@ -9,6 +9,7 @@ import 'club_post_write_screen.dart';
 import '../../widgets/app_image.dart';
 import '../../services/share_service.dart';
 import '../../services/club_repository.dart';
+import 'board_user_profile_screen.dart';
 
 class ClubPostDetailScreen extends StatefulWidget {
   final int clubId;
@@ -440,6 +441,22 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
     );
   }
 
+  /// 작성자 프로필 열기 (익명·삭제 글은 서버가 번호를 안 보내서 열리지 않음)
+  void _openProfile(int? userId, String name) {
+    if (userId == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BoardUserProfileScreen(
+          clubId: widget.clubId,
+          clubName: widget.clubName,
+          userId: userId,
+          userName: name,
+        ),
+      ),
+    );
+  }
+
   bool _isCommentByPostAuthor(BoardCommentModel comment) {
     if (comment.isDeleted) return false;
     if (comment.isPostAuthor) return true;
@@ -527,12 +544,18 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      comment.displayAuthor,
-                      style: const TextStyle(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF191919),
+                    GestureDetector(
+                      onTap: () => _openProfile(
+                        comment.authorId,
+                        comment.displayAuthor,
+                      ),
+                      child: Text(
+                        comment.displayAuthor,
+                        style: const TextStyle(
+                          fontSize: 13.0,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF191919),
+                        ),
                       ),
                     ),
                     if (showAuthorBadge)
@@ -796,7 +819,13 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
                         ),
                         const SizedBox(height: 14.0),
 
-                        Row(
+                        // 글쓴이를 누르면 프로필 (익명 글은 열리지 않음)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () =>
+                              _openProfile(_post.authorId, _post.displayAuthor),
+                          child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
                               width: 38.0,
@@ -834,6 +863,7 @@ class _ClubPostDetailScreenState extends State<ClubPostDetailScreen> {
                               ],
                             ),
                           ],
+                        ),
                         ),
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16.0),

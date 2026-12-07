@@ -487,7 +487,11 @@ class _ClubBoardScreenState extends State<ClubBoardScreen>
                     const SizedBox(width: 16.0),
                   ],
                 ),
-                body: Column(
+                // 탭 영역뿐 아니라 목록을 좌우로 밀어도 전체 / 전체공지 / 인기 탭이 바뀜
+                body: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragEnd: _onSwipeTabs,
+                  child: Column(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -816,6 +820,7 @@ class _ClubBoardScreenState extends State<ClubBoardScreen>
                             ),
                     ),
                   ],
+                )
                 ),
                 floatingActionButton: FloatingActionButton(
                   onPressed: _openWriteScreen,
@@ -920,6 +925,17 @@ class _ClubBoardScreenState extends State<ClubBoardScreen>
         child: Icon(icon, color: const Color(0xFF191919), size: 20.0),
       ),
     );
+  }
+
+  static const int _tabCount = 3;
+
+  /// 왼쪽으로 밀면 다음 탭, 오른쪽으로 밀면 이전 탭
+  void _onSwipeTabs(DragEndDetails details) {
+    final v = details.primaryVelocity ?? 0;
+    if (v.abs() < 250) return; // 살짝 움직인 건 무시
+    final next = (_selectedTabIndex + (v < 0 ? 1 : -1)).clamp(0, _tabCount - 1);
+    if (next == _selectedTabIndex) return;
+    setState(() => _selectedTabIndex = next);
   }
 
   Widget _buildBoardTab(int index, String label) {

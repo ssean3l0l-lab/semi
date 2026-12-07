@@ -72,6 +72,9 @@ class BoardCommentModel {
   final int postId;
   final int? parentCommentId;
   final String authorName;
+
+  /// 댓글 작성자 번호 (프로필 보기용). 익명·삭제 댓글이면 null
+  final int? authorId;
   final bool isAnonymous;
   final bool isPostAuthor;
   final String content;
@@ -85,6 +88,7 @@ class BoardCommentModel {
     required this.postId,
     this.parentCommentId,
     required this.authorName,
+    this.authorId,
     this.isAnonymous = false,
     this.isPostAuthor = false,
     required this.content,
@@ -120,6 +124,7 @@ class BoardCommentModel {
       postId: postId,
       parentCommentId: parentCommentId,
       authorName: authorName,
+      authorId: authorId,
       isAnonymous: isAnonymous,
       isPostAuthor: isPostAuthor,
       content: content ?? this.content,
@@ -137,6 +142,7 @@ class BoardCommentModel {
       postId: json['postId'] as int? ?? 0,
       parentCommentId: json['parentCommentId'] as int?,
       authorName: json['authorName']?.toString() ?? '익명',
+      authorId: json['authorId'] as int?,
       isAnonymous: json['isAnonymous'] as bool? ?? false,
       isPostAuthor: json['isPostAuthor'] as bool? ?? false,
       content: json['content']?.toString() ?? '',
@@ -173,6 +179,9 @@ class BoardPostModel {
   final String title;
   final String content;
   final String authorName;
+
+  /// 작성자 번호 (프로필 보기용). 익명 글이면 서버가 보내지 않아 null
+  final int? authorId;
   final bool isAnonymous;
   final DateTime createdAt;
   final int viewCount;
@@ -190,6 +199,7 @@ class BoardPostModel {
     required this.title,
     required this.content,
     required this.authorName,
+    this.authorId,
     this.isAnonymous = false,
     required this.createdAt,
     this.viewCount = 0,
@@ -256,6 +266,7 @@ class BoardPostModel {
       title: title ?? this.title,
       content: content ?? this.content,
       authorName: authorName,
+      authorId: authorId,
       isAnonymous: isAnonymous ?? this.isAnonymous,
       createdAt: createdAt,
       viewCount: viewCount ?? this.viewCount,
@@ -289,6 +300,7 @@ class BoardPostModel {
       title: json['title']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
       authorName: json['authorName']?.toString() ?? '익명',
+      authorId: json['authorId'] as int?,
       isAnonymous: json['isAnonymous'] as bool? ?? false,
       createdAt: rawCreatedAt != null
           ? DateTime.tryParse(rawCreatedAt)?.toLocal() ?? DateTime.now()
@@ -424,10 +436,18 @@ class UserBoardActivityData {
   final List<BoardPostModel> commentedPosts;
   final List<BoardPostModel> likedPosts;
 
+  /// 프로필 주인 정보 (서버가 보내 줌)
+  final String userName;
+  final String department;
+  final bool isMe;
+
   const UserBoardActivityData({
     required this.writtenPosts,
     required this.writtenComments,
     required this.commentedPosts,
     required this.likedPosts,
+    this.userName = '',
+    this.department = '',
+    this.isMe = true,
   });
 }
